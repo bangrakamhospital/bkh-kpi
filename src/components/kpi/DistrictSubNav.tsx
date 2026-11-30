@@ -6,9 +6,10 @@ import { usePathname } from "next/navigation";
 const LINKS = [
   { href: "/district", label: "ตัวชี้วัดทั้งอำเภอ" },
   { href: "/district/pp", label: "PP รายได้อำเภอ" },
+  { href: "/district/center", label: "ศูนย์ข้อมูลอำเภอ" },
 ] as const;
 
-/** Sub-navigation shared by /district and /district/pp. */
+/** Sub-navigation shared by /district, /district/pp and /district/center/*. */
 export function DistrictSubNav() {
   const pathname = usePathname();
 
@@ -16,10 +17,11 @@ export function DistrictSubNav() {
     <nav aria-label="หมวดย่อยระดับอำเภอ" className="overflow-x-auto">
       <ul className="flex min-w-max gap-2">
         {LINKS.map(({ href, label }) => {
+          // /district is the parent of the others: exact match only
           const active =
-            href === "/district/pp"
-              ? pathname === href || pathname.startsWith(`${href}/`)
-              : pathname === href;
+            href === "/district"
+              ? pathname === href
+              : pathname === href || pathname.startsWith(`${href}/`);
           return (
             <li key={href}>
               <Link

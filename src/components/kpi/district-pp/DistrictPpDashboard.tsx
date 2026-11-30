@@ -1,6 +1,9 @@
 import { connection } from "next/server";
 import { getDistrictPpSummary } from "@/lib/kpi/district-pp";
-import type { DistrictPpSummary } from "@/lib/kpi/district-pp-types";
+import type {
+  DistrictPpPage,
+  DistrictPpSummary,
+} from "@/lib/kpi/district-pp-types";
 import { HDC_MIN_FISCAL_YEAR } from "@/lib/kpi/district-areas";
 import { fiscalYearOf, todayIsoDate } from "@/lib/kpi/fiscal-year";
 import { DistrictPpView } from "./DistrictPpView";
@@ -29,8 +32,11 @@ const alertClass =
 
 export async function DistrictPpDashboard({
   searchParams,
+  fixedView,
 }: {
   searchParams: Promise<{ fy?: FyParam }>;
+  /** Lock the view (district data center pages); omit for /district/pp. */
+  fixedView?: DistrictPpPage;
 }) {
   const { fy } = await searchParams;
   await connection();
@@ -65,6 +71,7 @@ export async function DistrictPpDashboard({
       summary={data}
       minYear={HDC_MIN_FISCAL_YEAR}
       maxYear={maxYear}
+      fixedView={fixedView}
     />
   );
 }

@@ -123,13 +123,13 @@ const yearsBefore = (periodStart: string, years: number) =>
   hdcDateParam(minusYears(periodStart, years));
 
 /** `col` + n months / years as 'YYYYMMDD' (NULL for an invalid date). */
-const plus = (col: string, n: number, unit: "MONTH" | "YEAR") => {
+export const plus = (col: string, n: number, unit: "MONTH" | "YEAR") => {
   if (!Number.isInteger(n) || n < 0) throw new Error(`invalid age: ${n}`);
   return `DATE_FORMAT(DATE_ADD(${col}, INTERVAL ${n} ${unit}), '%Y%m%d')`;
 };
 
 /** "Reaches n <unit> of age in [:periodStart, :dataAsOf]". */
-const reachesAge = (col: string, n: number, unit: "MONTH" | "YEAR") =>
+export const reachesAge = (col: string, n: number, unit: "MONTH" | "YEAR") =>
   `${plus(col, n, unit)} BETWEEN :periodStart AND :dataAsOf`;
 
 /** Service date in [:countFrom, :dataAsOf] (inclusive, 'YYYYMMDD'). */
