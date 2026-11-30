@@ -33,6 +33,11 @@ import {
   trClass,
 } from "../overview/table-styles";
 import { DistrictPpStatCards, type DistrictPpMoney } from "./DistrictPpStatCards";
+import {
+  PpWorkloadSummary,
+  type WorkloadItem,
+  type WorkloadUnitRow,
+} from "../district-center/PpWorkloadSummary";
 
 const NONE = "—";
 
@@ -111,10 +116,13 @@ export function DistrictPpView({
   summary,
   minYear,
   maxYear,
+  fixedView,
 }: {
   summary: DistrictPpSummary;
   minYear: number;
   maxYear: number;
+  /** Lock the page to one view: ignores ?view= and hides the toggle. */
+  fixedView?: DistrictPpPage;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -141,7 +149,8 @@ export function DistrictPpView({
     () => byTambon.filter((v) => !moo || v.moo === moo),
     [byTambon, moo],
   );
-  const view: DistrictPpPage = sp.get("view") === "basic" ? "basic" : "ppfs";
+  const view: DistrictPpPage =
+    fixedView ?? (sp.get("view") === "basic" ? "basic" : "ppfs");
 
   const unitOptions = useMemo(() => {
     const m = new Map<string, string>();
@@ -271,6 +280,71 @@ export function DistrictPpView({
       }),
     [pageItems, filtered, cellMap, extrasActive, extraOf, scopeUnits],
   );
+
+  // PP workload block (fixedView === "basic"): the SAME sums as itemRows, in
+  // each item's own unit; per-unit rows add up to those sums (extras included).
+  const workload = useMemo(() => {
+    if (fixedView !== "basic") return null;
+    const items: WorkloadItem[] = itemRows.map(({ item, sum }) => ({
+      code: item.code,
+      name: item.name,
+      group: item.group,
+      unitLabel: countUnit(item.unit),
+      error: item.error,
+      target: sum.target,
+      done: sum.done,
+      percent: sum.target === 0 ? null : percentOf(sum.done, sum.target),
+    }));
+    const unitName = new Map(unitOptions);
+    const unitRowsByCode: Record<string, WorkloadUnitRow[]> = {};
+    for (const item of pageItems) {
+      if (item.error) continue;
+      const per = new Map<string, Sum>();
+      for (const v of filtered) {
+        const s = cellMap.get(v.key)?.get(item.code);
+        const acc = per.get(v.hospcode) ?? { target: 0, done: 0 };
+        if (s) {
+          acc.target += s.target;
+          acc.done += s.done;
+        }
+        per.set(v.hospcode, acc);
+      }
+      if (extrasActive) {
+        for (const h of scopeUnits) {
+          const n = extraOf([h], item.code);
+          if (n === 0) continue;
+          const acc = per.get(h) ?? { target: 0, done: 0 };
+          acc.target += n;
+          acc.done += n;
+          per.set(h, acc);
+        }
+      }
+      unitRowsByCode[item.code] = [...per]
+        .map(([hospcode, s]) => ({
+          hospcode,
+          label: `${hospcode} ${unitName.get(hospcode) ?? ""}`.trim(),
+          target: s.target,
+          done: s.done,
+          percent: s.target === 0 ? null : percentOf(s.done, s.target),
+        }))
+        .sort(
+          (a, b) =>
+            b.target - b.done - (a.target - a.done) ||
+            a.hospcode.localeCompare(b.hospcode),
+        );
+    }
+    return { items, unitRowsByCode };
+  }, [
+    fixedView,
+    itemRows,
+    pageItems,
+    filtered,
+    cellMap,
+    extrasActive,
+    scopeUnits,
+    extraOf,
+    unitOptions,
+  ]);
 
   const total = useMemo(
     () => moneyOf(filtered, extrasActive ? scopeUnits : []),
@@ -511,6 +585,7 @@ export function DistrictPpView({
       </div>
 
       <div className="space-y-3 rounded-xl border border-zinc-200 bg-surface p-3 shadow-sm dark:border-zinc-800">
+        {!fixedView && (
         <div
           role="group"
           aria-label="เลือกประเภทรายการ"
@@ -537,6 +612,7 @@ export function DistrictPpView({
             );
           })}
         </div>
+        )}
         <div className="flex flex-wrap gap-3">
           <label className="min-w-40 flex-1 space-y-1">
             <span className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
@@ -600,6 +676,21 @@ export function DistrictPpView({
           </label>
         </div>
       </div>
+
+      {workload && (
+        <PpWorkloadSummary
+          items={workload.items}
+          unitRowsByCode={workload.unitRowsByCode}
+          excelSubtitle={excelSubtitle}
+          fileTag={fileTag}
+          notes={[
+            "ปริมาณงานนับตามที่อยู่ของประชากรและหน่วยบริการที่รับผิดชอบ ตัวเลขอาจต่างจากหน้าโรงพยาบาล (HOSxP)",
+            ...(extraDoses > 0
+              ? [`รวมวัคซีนเด็กนอกเขตอำเภอ ${formatNumber(extraDoses)} เข็ม (นับเป็นทั้งเป้าหมายและผลงานของหน่วยที่ฉีด)`]
+              : []),
+          ]}
+        />
+      )}
 
       <DistrictPpStatCards money={total} hasReference={hasReference} />
 

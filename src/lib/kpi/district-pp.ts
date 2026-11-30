@@ -101,14 +101,14 @@ interface LastServiceRow extends RowDataPacket {
   last_date: string | null;
 }
 
-const num = (v: number | string | null | undefined): number => {
+export const num = (v: number | string | null | undefined): number => {
   const n = Number(v ?? 0);
   return Number.isFinite(n) ? n : 0;
 };
 
-const villageKey = (vid: string, hospcode: string) => `${vid}:${hospcode}`;
+export const villageKey = (vid: string, hospcode: string) => `${vid}:${hospcode}`;
 
-const UNIT_NAME = new Map<string, string>(
+export const UNIT_NAME = new Map<string, string>(
   DISTRICT_TAMBONS.flatMap((t) => t.units.map((u) => [u.hospcode, u.name])),
 );
 const TAMBON_NAME = new Map<string, string>(
@@ -117,7 +117,7 @@ const TAMBON_NAME = new Map<string, string>(
 const UNIT_SET = new Set(HDC_UNIT_HOSPCODES);
 
 /** Runs `tasks` with at most `limit` in flight; results in input order. */
-async function settleLimited<T>(
+export async function settleLimited<T>(
   tasks: readonly (() => Promise<T>)[],
   limit: number,
 ): Promise<PromiseSettledResult<T>[]> {
@@ -154,7 +154,7 @@ interface Job {
   run: () => Promise<RowDataPacket[]>;
 }
 
-function toVillage(vid: string, hospcode: string): DistrictPpVillage | null {
+export function toVillage(vid: string, hospcode: string): DistrictPpVillage | null {
   const tambon = vid.slice(0, 6);
   const tambonName = TAMBON_NAME.get(tambon);
   if (!tambonName || !/^\d{8}$/.test(vid)) return null;
