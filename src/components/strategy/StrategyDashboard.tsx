@@ -106,7 +106,7 @@ export function StrategyDashboard({ data }: { data: StrategyDashboardData }) {
             <KpiView data={data} filters={kpiFilters} onFiltersChange={setKpiFilters} />
           )}
           {key === "ha" && <HaView data={data} />}
-          {key === "align" && <AlignView />}
+          {key === "align" && <AlignView data={data} />}
         </div>
       ))}
     </div>

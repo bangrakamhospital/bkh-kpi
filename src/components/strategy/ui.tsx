@@ -5,6 +5,7 @@
  */
 import type { ReactNode } from "react";
 import { CheckCircle2, RotateCcw, Search, SearchX, XCircle } from "lucide-react";
+import type { RichSegment } from "./strategy-insights";
 
 export {
   tableClass,
@@ -257,5 +258,22 @@ export function LegendItem({
       />
       {label}
     </span>
+  );
+}
+
+/** Computed text (strategy-insights.ts): plain, bold, or code-chip segments. */
+export function RichText({ segments }: { segments: RichSegment[] }) {
+  return (
+    <>
+      {segments.map((s, i) =>
+        typeof s === "string" ? (
+          <span key={i}>{s}</span>
+        ) : "strong" in s ? (
+          <strong key={i}>{s.strong}</strong>
+        ) : (
+          <CodeChip key={i}>{s.code}</CodeChip>
+        ),
+      )}
+    </>
   );
 }

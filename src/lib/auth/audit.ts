@@ -233,3 +233,31 @@ export function auditLogAccess(entry: {
     rows: entry.rows,
   });
 }
+
+/**
+ * Admin imported / restored a version of the strategy & HA dataset
+ * (/strategy). File NAMES only, never file contents.
+ */
+export function auditStrategyDataset(entry: {
+  action: "strategy_import" | "strategy_restore";
+  actor: string;
+  actorName?: string;
+  versionId: number;
+  /** Restore: the version that was copied. */
+  restoredFrom?: number;
+  fileNames: string[];
+  meta: RequestMeta;
+}) {
+  const files = entry.fileNames.join(", ");
+  console.info(
+    `[audit] ${new Date().toISOString()} action=${entry.action} user=${logSafe(entry.actor) || "-"} version=${entry.versionId}${entry.restoredFrom !== undefined ? ` from=${entry.restoredFrom}` : ""} files=${entry.fileNames.length} ip=${logSafe(entry.meta.ip)}`,
+  );
+  persist(entry.action, entry.actor, entry.meta, {
+    actorName: entry.actorName,
+    target: `strategy-version:${entry.versionId}`,
+    detail:
+      entry.restoredFrom !== undefined
+        ? `กู้คืนจากเวอร์ชัน #${entry.restoredFrom}${files ? ` (${files})` : ""}`
+        : `ไฟล์ ${files || "-"}`,
+  });
+}

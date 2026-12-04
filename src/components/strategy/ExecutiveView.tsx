@@ -1,18 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ArrowRight, Info } from "lucide-react";
 import type { Kpi, StrategyDashboardData } from "@/lib/kpi/strategy-types";
-import { fmtCell, fmtTarget, hasValue2569 } from "@/lib/kpi/strategy-format";
+import { fmtCell, fmtTarget } from "@/lib/kpi/strategy-format";
 import { ExcelDownloadButton, type ExcelExport } from "@/components/kpi/overview/ExcelDownloadButton";
 import { StackedColumnChart } from "./BarCharts";
 import { KpiDetailDialog } from "./DetailDialog";
-import { LineChart } from "./LineChart";
+import { LineChart, type LineChartSeries } from "./LineChart";
+import { executiveInsights, HA_STRATEGY_TARGET } from "./strategy-insights";
 import {
   Card,
   clickableRowClass,
   CodeChip,
   primaryButtonClass,
+  RichText,
   StatCard,
   StatusBadge,
   tableClass,
@@ -24,48 +26,13 @@ import {
   thRightClass,
 } from "./ui";
 
-/** Two-line x-axis labels of the strategy chart (index = strategy). */
-const STRATEGY_CHART_LABELS = [
-  ["ยุทธศาสตร์ที่ 1", "(บริการสู่ความเป็นเลิศ)"],
-  ["ยุทธศาสตร์ที่ 2", "(สุขภาวะเชิงรุก/พื้นที่)"],
-  ["ยุทธศาสตร์ที่ 3", "(ดิจิทัลและนวัตกรรม)"],
-  ["ยุทธศาสตร์ที่ 4", "(บริหารองค์กรยั่งยืน)"],
-];
-
-/** Organisation-level achievement 2565–2569 (HA I-2 report + row counts). */
-const TREND_LABELS = ["ปี 2565", "ปี 2566", "ปี 2567", "ปี 2568", "ปี 2569"];
-const TREND_SERIES = [
-  {
-    label: "ร้อยละ KPI ยุทธศาสตร์บรรลุเป้าหมาย (รายงาน HA I-2)",
-    color: "#0f766e",
-    data: [90.19, 90.24, 95.31, 61.02, 75.68],
-    fill: true,
-  },
-  {
-    label: "นับรายข้อจริงจากไฟล์ KPI (ปี 68–69)",
-    color: "#0284c7",
-    data: [null, null, null, 59.32, 78.38],
-    dashed: true,
-  },
-  {
-    label: "เกณฑ์เป้าหมาย HA (> 80%)",
-    color: "#d97706",
-    data: [80, 80, 80, 80, 80],
-    dashed: true,
-  },
-];
-
 const pctFormat = new Intl.NumberFormat("th-TH", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
 
-function passStats(list: Kpi[]) {
-  const pass = list.filter((k) => k.status === 1).length;
-  const fail = list.filter((k) => k.status === 0).length;
-  const total = list.length;
-  return { pass, fail, total, pct: total ? (pass / total) * 100 : 0 };
-}
+const goodClass = "font-semibold text-emerald-700 dark:text-emerald-300";
+const badClass = "font-semibold text-red-700 dark:text-red-300";
 
 export function ExecutiveView({
   data,
@@ -78,19 +45,50 @@ export function ExecutiveView({
   /** Jump to the KPI tab. */
   onShowAllKpi: () => void;
 }) {
-  const { kpi2569, kpi2568, strat69, haItems } = data;
+  const { kpi2569 } = data;
   const [detail, setDetail] = useState<Kpi | null>(null);
 
-  const all69 = passStats(kpi2569);
-  const all68 = passStats(kpi2568);
-  const strategies = strat69.map((name, idx) => ({
-    idx,
-    name,
-    ...passStats(kpi2569.filter((k) => k.groupIdx === idx)),
-  }));
-  const failed69 = kpi2569.filter((k) => k.status === 0);
-  const ha69Count = haItems.filter(hasValue2569).length;
+  const insights = useMemo(() => executiveInsights(data), [data]);
+  const { all69, all68, strategies, failed69, haTotal, ha69Count, finance, trend } = insights;
   const failByStrategy = strategies.map((s) => `${s.idx + 1} (${s.fail})`).join(", ");
+  const passUp = all69.pct >= all68.pct;
+  const failDown = all69.fail <= all68.fail;
+
+  const trendSeries: LineChartSeries[] = [
+    {
+      label: "ร้อยละ KPI ยุทธศาสตร์บรรลุเป้าหมาย (รายงาน HA I-2)",
+      color: "#0f766e",
+      data: trend.haReported,
+      fill: true,
+    },
+    {
+      label: "นับรายข้อจริงจากไฟล์ KPI (ปี 68–69)",
+      color: "#0284c7",
+      data: trend.counted,
+      dashed: true,
+    },
+    {
+      label: `เกณฑ์เป้าหมาย HA (> ${HA_STRATEGY_TARGET}%)`,
+      color: "#d97706",
+      data: trend.labels.map(() => HA_STRATEGY_TARGET),
+      dashed: true,
+    },
+  ];
+  const trendValues = [...trend.haReported, ...trend.counted].filter((v): v is number => v !== null);
+  const trendMin = Math.min(40, Math.floor(Math.min(...trendValues, 40) / 10) * 10);
+
+  const financeMeta = [
+    finance.level68 &&
+      (finance.trend === "better"
+        ? `▲ ดีขึ้นจาก${finance.level68} (ปี 2568)`
+        : finance.trend === "worse"
+          ? `▼ แย่ลงจาก${finance.level68} (ปี 2568)`
+          : `คงที่ ${finance.level68} (ปี 2568)`),
+    finance.nwc,
+  ]
+    .filter(Boolean)
+    .join(" • ");
+  const qualityMeta = [finance.satisfaction, finance.smartHospital].filter(Boolean).join(" • ");
 
   const SOURCE = "แหล่งข้อมูล ไฟล์ KPI ยุทธศาสตร์ รพ. (ติดตามรายไตรมาส)";
   const strategyExcel: ExcelExport = {
@@ -107,7 +105,7 @@ export function ExecutiveView({
     ],
     rows: strategies.map((s) => [s.name, s.total, s.pass, s.fail, s.pct]),
     footer: [["รวม", all69.total, all69.pass, all69.fail, all69.pct]],
-    notes: ["หมายเหตุ: ตารางสรุปท้ายชีตต้นฉบับระบุ 75.68% (28/37 ข้อ) ส่วนนี้นับรายข้อจริง"],
+    notes: [`${insights.passNote.replace(/\*$/, "")} ส่วนนี้นับรายข้อจริง`],
   };
   const trendExcel: ExcelExport = {
     fileName: "strategy-trend-2565-2569",
@@ -116,9 +114,9 @@ export function ExecutiveView({
     sheetName: "แนวโน้ม 5 ปี",
     columns: [
       { header: "ปี" },
-      ...TREND_SERIES.map((t) => ({ header: t.label, format: "pct" as const })),
+      ...trendSeries.map((t) => ({ header: t.label, format: "pct" as const })),
     ],
-    rows: TREND_LABELS.map((label, i) => [label, ...TREND_SERIES.map((t) => t.data[i])]),
+    rows: trend.labels.map((label, i) => [label, ...trendSeries.map((t) => t.data[i])]),
   };
   const watchlistExcel: ExcelExport = {
     fileName: "strategy-watchlist-2569",
@@ -158,10 +156,10 @@ export function ExecutiveView({
           unit={`(${all69.pass} / ${all69.total} ข้อ)`}
           meta={
             <>
-              <p className="font-semibold text-emerald-700 dark:text-emerald-300">
-                {all69.pct >= all68.pct ? "▲ เพิ่มขึ้น" : "▼ ลดลง"}จากปี 2568 ({pctFormat.format(all68.pct)}%)
+              <p className={passUp ? goodClass : badClass}>
+                {passUp ? "▲ เพิ่มขึ้น" : "▼ ลดลง"}จากปี 2568 ({pctFormat.format(all68.pct)}%)
               </p>
-              <p>หมายเหตุ: ตารางสรุปท้ายชีตต้นฉบับระบุ 75.68% (28/37 ข้อ)*</p>
+              <p>{insights.passNote}</p>
             </>
           }
         />
@@ -172,17 +170,19 @@ export function ExecutiveView({
           unit="ตัวชี้วัด"
           meta={
             <>
-              <p className="font-semibold text-emerald-700 dark:text-emerald-300">
-                {all69.fail <= all68.fail ? "▼ ลดลง" : "▲ เพิ่มขึ้น"}จาก {all68.fail} ข้อในปี 2568
+              <p className={failDown ? goodClass : badClass}>
+                {failDown ? "▼ ลดลง" : "▲ เพิ่มขึ้น"}จาก {all68.fail} ข้อในปี 2568
               </p>
-              <p>กระจายในยุทธศาสตร์ที่ {failByStrategy}</p>
+              <p>
+                {all69.fail ? `กระจายในยุทธศาสตร์ที่ ${failByStrategy}` : "ไม่มีรายการไม่ผ่านเกณฑ์"}
+              </p>
             </>
           }
         />
         <StatCard
           tone="info"
           label="คลังข้อมูลตัวชี้วัดมาตรฐาน HA (Part I–IV)"
-          value={haItems.length}
+          value={haTotal}
           unit="รายการ"
           meta={
             <>
@@ -193,15 +193,27 @@ export function ExecutiveView({
         />
         <StatCard
           label="ความมั่นคงทางการเงิน & คุณภาพบริการ (ปี 69)"
-          value="ระดับ 3"
+          value={finance.level69 ?? "—"}
           unit="วิกฤตการเงิน"
           meta={
-            <>
-              <p className="font-semibold text-emerald-700 dark:text-emerald-300">
-                ▲ ดีขึ้นจากระดับ 6 (ปี 2568) • NWC บวก
-              </p>
-              <p>ความพึงพอใจรวม 90.9% • Smart Hospital ระดับทอง</p>
-            </>
+            financeMeta || qualityMeta ? (
+              <>
+                {financeMeta && (
+                  <p
+                    className={
+                      finance.trend === "worse"
+                        ? badClass
+                        : finance.trend === "better"
+                          ? goodClass
+                          : "font-semibold"
+                    }
+                  >
+                    {financeMeta}
+                  </p>
+                )}
+                {qualityMeta && <p>{qualityMeta}</p>}
+              </>
+            ) : undefined
           }
         />
       </div>
@@ -216,7 +228,7 @@ export function ExecutiveView({
             ariaLabel="กราฟจำนวนตัวชี้วัดที่ผ่านและไม่ผ่านเกณฑ์ แยกตาม 4 ยุทธศาสตร์ ปี 2569"
             yTitle="จำนวนตัวชี้วัด (ข้อ)"
             columns={strategies.map((s) => ({
-              label: STRATEGY_CHART_LABELS[s.idx] ?? [s.name],
+              label: s.chartLabel,
               pass: s.pass,
               fail: s.fail,
               title: `${s.name}: รวม ${s.total} ข้อ (บรรลุ ${s.pct.toFixed(1)}%)`,
@@ -262,9 +274,9 @@ export function ExecutiveView({
           action={<ExcelDownloadButton data={trendExcel} />}
         >
           <LineChart
-            labels={TREND_LABELS}
-            series={TREND_SERIES}
-            yMin={40}
+            labels={trend.labels}
+            series={trendSeries}
+            yMin={trendMin}
             yMax={105}
             yFormat={(v) => `${v}%`}
           />
@@ -272,11 +284,10 @@ export function ExecutiveView({
             <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
             <p>
               <strong>ข้อสังเกตเชิงยุทธศาสตร์เพื่อการขับเคลื่อนด้วยข้อมูล:</strong>{" "}
-              ผลการบรรลุ KPI ระดับองค์กรฟื้นตัวจาก <strong>61.02%</strong> ในปี 2568
-              ขึ้นมาอยู่ที่ <strong>75.68%</strong> (หรือ <strong>78.38%</strong>{" "}
-              เมื่อนับรายข้อครบ 37 ข้อ) ในปี 2569 เข้าใกล้เกณฑ์เป้าหมาย HA (&gt;80%)
-              โดยมียุทธศาสตร์ด้านดิจิทัล (HAIT Plus) และการลดผู้ป่วยรายใหม่ NCD (DM/HT)
-              เป็นจุดเน้นสำคัญ
+              <RichText segments={trend.note} />
+              {!trend.haItemFound && (
+                <> (ไม่พบตัวชี้วัด HA หมวด I-2 &quot;แผนยุทธศาสตร์และเข็มมุ่งระดับองค์กร&quot; ในข้อมูลชุดนี้)</>
+              )}
             </p>
           </div>
         </Card>
@@ -312,6 +323,13 @@ export function ExecutiveView({
               </tr>
             </thead>
             <tbody>
+              {failed69.length === 0 && (
+                <tr>
+                  <td colSpan={10} className={`${tdClass} py-6 text-center font-semibold text-emerald-700 dark:text-emerald-300`}>
+                    ผ่านเกณฑ์ครบทุกตัวชี้วัดในปีงบประมาณ 2569
+                  </td>
+                </tr>
+              )}
               {failed69.map((k) => (
                 <tr
                   key={k.idx}

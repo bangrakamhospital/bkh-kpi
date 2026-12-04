@@ -99,7 +99,7 @@ store_officer สร้าง --> submitted (ได้เลข AJ..., ยอด
 - ข้อมูลที่ขออยู่ใน `document_line` (`adjust_mode`, `adjust_delta`, `expected_qty`, `counted_qty`, lot) + `approval_step` (`finance|director`)
 - รับเข้า / ปรับยอด ส่ง `idempotencyKey` (UUID ต่อการกดส่ง) ส่งซ้ำ = ได้เอกสารเดิม ไม่รับ/ปรับซ้ำ
 
-## Schema (migration `001_erp_core.sql` + `002_adjust_approval_idempotency.sql`)
+## Schema (migration `001_erp_core.sql` + `002_adjust_approval_idempotency.sql` + `003_strategy_dataset.sql`)
 
 | ตาราง | สาระสำคัญ |
 | --- | --- |
@@ -114,8 +114,29 @@ store_officer สร้าง --> submitted (ได้เลข AJ..., ยอด
 | `stock_balance`, `stock_lot`, `stock_movement` | ยอดคงเหลือ/มูลค่า, จำนวนต่อล็อต, สมุดคลัง |
 | `audit_log` | ทุก action ERP (actor, action, entity, detail jsonb, ip) เขียนใน transaction เดียวกับการเปลี่ยนแปลง ข้อมูลหลักเก็บเฉพาะ**ชื่อฟิลด์ที่เปลี่ยน** (ไม่เก็บค่า เช่น ชื่อบุคลากร/sub/เบอร์/ที่อยู่/เลขภาษีผู้ขาย) |
 | (002) | `document.idempotency_key uuid UNIQUE`, คอลัมน์ใบปรับยอดใน `document_line`, `REVOKE ALL ON schema_migrations FROM bkh_erp_app` |
+| (003) `strategy_dataset` | เวอร์ชันข้อมูลหน้า `/strategy` (ดูหัวข้อ "นำเข้าข้อมูลยุทธศาสตร์ & HA") `data jsonb` (< 2 MB), `file_names`, `note`, `kind` import/restore, `restored_from`, `created_by`, `active` (unique index: active ได้แถวเดียว) แอปได้แค่ SELECT/INSERT + UPDATE คอลัมน์ `active` ไม่มี DELETE และ trigger กันแก้คอลัมน์อื่น/ลบทุก role |
 
 ไม่มีการลบข้อมูลหลัก (ปิด `active` แทน) เพื่อให้เอกสารเดิมอ้างอิงได้ ปิดหน่วยงาน/คลังที่ยังมีเอกสารค้าง (ร่าง/รออนุมัติ/รอจ่าย) ไม่ได้ (409 `pending_documents`) ให้ erp_admin ยกเลิกเอกสารก่อน
+
+## นำเข้าข้อมูลยุทธศาสตร์ & HA
+
+หน้า `/strategy` (KPI ยุทธศาสตร์ 2568–2569, HA Part I–IV) เดิมใช้ข้อมูล static ในโค้ด (`src/lib/kpi/sources/strategy-static.json`) ผู้ดูแลระบบเว็บ (`role=admin`) อัปโหลด Excel/CSV จากหน้า `/strategy` เพื่อแทนที่ข้อมูลทีละก้อน (KPI 2569, KPI 2568, HA แต่ละ Part) ก้อนที่ไม่มีในไฟล์คงค่าเดิม เก็บเป็น**เวอร์ชัน**ในตาราง `erp.strategy_dataset` ฐานเดียวกับ ERP (ไม่ต้องตั้ง env เพิ่ม ใช้ `ERP_DATABASE_URL` / `ERP_PG_*` + `npm run erp:migrate` ให้ถึง 003)
+
+- ทุกการนำเข้า/กู้คืน = แถวใหม่ (ไม่แก้ประวัติ) แถว `active` แถวเดียวคือข้อมูลที่หน้าเว็บแสดง ยังไม่มีแถว active หรือยังไม่ตั้งค่าฐาน = ใช้ข้อมูล static เดิม
+- หน้าเว็บอ่านฐานเฉพาะตอน request (`await io()` ก่อน cache, ไม่ query ตอน build) cache "days" ใต้ tag `kpi-strategy` นำเข้า/กู้คืนแล้ว route handler เรียก `revalidateTag("kpi-strategy", { expire: 0 })` ทุกคนเห็นข้อมูลใหม่ทันที ฐานล่ม = หน้าแสดงข้อมูล static (cache แค่ "minutes") ไม่พัง
+- เก็บเฉพาะตัวเลขสรุป + **ชื่อไฟล์** ไม่เก็บเนื้อไฟล์ ไม่มีข้อมูลผู้ป่วย log มีแค่รหัส error
+- ทุกการบันทึก/กู้คืนลง audit log (`/admin/logs` action `strategy_import` / `strategy_restore`: ผู้ทำ, เวอร์ชัน, ชื่อไฟล์)
+- โค้ด: `src/lib/kpi/strategy.ts` (อ่าน + fallback), `src/lib/kpi/strategy-store.ts` (SQL), `src/lib/kpi/strategy-api.ts` (ข้อความ/แปลง error), `src/lib/kpi/strategy-import/*` (อ่าน/แปลงไฟล์), type กลาง `src/lib/kpi/strategy-import-types.ts`
+
+| Method / path | ผลลัพธ์ |
+| --- | --- |
+| `POST /api/kpi/strategy/import` multipart: `files` (1–5 ไฟล์, ไฟล์ละ ≤ 5 MB, รวม ≤ 15 MB), `action` = `preview` | `commit` | preview: `{ preview }`; commit: อ่านไฟล์ใหม่ที่ server (ไม่รับ dataset จาก client) แล้ว `{ version, preview }`, 422 `{ error, preview }` ถ้า `!preview.canCommit`, 409 ถ้ามีผู้ดูแลคนอื่นเปลี่ยนเวอร์ชันระหว่างนั้น, 411/413 ขนาด |
+| `GET /api/kpi/strategy/versions` | `{ versions (ใหม่สุดก่อน ≤ 50), source }` |
+| `POST /api/kpi/strategy/versions/restore` body `{ id }` | `{ version }` = สำเนาของ `id` ที่กลายเป็น active (404 ไม่พบ) |
+
+ทั้งหมด admin เท่านั้น (`adminGate`: 401/403/429), POST ต้อง same-origin, `private, no-store`, ยังไม่ตั้งค่าฐาน = 503 "ยังไม่ได้ตั้งค่าฐานข้อมูลสำหรับบันทึกข้อมูลนำเข้า"
+
+**nginx:** ค่าเริ่มต้น `client_max_body_size` = 1 MB ถ้าจะอัปโหลดไฟล์ใหญ่กว่านั้นให้เพิ่ม `client_max_body_size 16m;` ใน server block ของพอร์ต 82 (ไม่งั้น nginx ตอบ 413 ก่อนถึงแอป)
 
 ## API
 

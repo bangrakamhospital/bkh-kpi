@@ -3,9 +3,11 @@ import { KpiTabs } from "@/components/kpi/KpiTabs";
 import { Suspense } from "react";
 import { DashboardSkeleton } from "@/components/kpi/DashboardSkeleton";
 import { StrategyDashboard } from "@/components/strategy/StrategyDashboard";
+import { StrategyHeaderActions } from "@/components/strategy/StrategyHeaderActions";
 import { PageViewAudit } from "@/components/audit/PageViewAudit";
 import { HeaderAuth } from "@/components/auth/HeaderAuth";
 import { RequireLogin } from "@/components/auth/RequireLogin";
+import { hasApprovedSession } from "@/lib/auth/guard";
 import { getStrategyDashboard } from "@/lib/kpi/strategy";
 
 export const metadata = {
@@ -16,6 +18,38 @@ export const metadata = {
 async function StrategyContent() {
   const data = await getStrategyDashboard();
   return <StrategyDashboard data={data} />;
+}
+
+/**
+ * Header badges + admin import button. Streams in its own <Suspense>
+ * (the dataset may come from the database); rendered for an approved
+ * session only, so nothing about the dataset (counts, importer name)
+ * reaches anonymous visitors. Only a small summary goes to the client.
+ */
+async function StrategyHeaderSlot() {
+  if (!(await hasApprovedSession())) return null;
+  const data = await getStrategyDashboard();
+  return (
+    <StrategyHeaderActions
+      summary={{
+        latestYear: "2569",
+        strategyCount: data.strat69.length,
+        kpiCount: data.kpi2569.length,
+        haCount: data.haItems.length,
+        source: data.source,
+      }}
+    />
+  );
+}
+
+function HeaderSlotFallback() {
+  return (
+    <div aria-hidden="true" className="flex flex-wrap gap-2">
+      <span className="h-6 w-36 animate-pulse rounded-full bg-white/15" />
+      <span className="h-6 w-32 animate-pulse rounded-full bg-white/15" />
+      <span className="h-6 w-40 animate-pulse rounded-full bg-white/15" />
+    </div>
+  );
 }
 
 export default function StrategyPage(props: PageProps<"/strategy">) {
@@ -39,6 +73,11 @@ export default function StrategyPage(props: PageProps<"/strategy">) {
           </div>
           {/* Client-side (Auth.js useSession): keeps the page a Partial Prerender. */}
           <HeaderAuth />
+        </div>
+        <div className="mx-auto mt-3 w-full max-w-6xl px-4 sm:px-6">
+          <Suspense fallback={<HeaderSlotFallback />}>
+            <StrategyHeaderSlot />
+          </Suspense>
         </div>
         <div className="mx-auto mt-4 w-full max-w-6xl px-4 sm:px-6">
           <KpiTabs />

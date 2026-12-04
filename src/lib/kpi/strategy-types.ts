@@ -57,4 +57,20 @@ export interface StrategyDashboardData {
   partNames: string[];
   haSections: HaSection[];
   haItems: HaItem[];
+  /**
+   * Summary tables at the bottom of the KPI sheets, as written by the
+   * hospital: [label, total, pass, fail, percent]. The last row is "รวม".
+   * Used to flag a summary that disagrees with the per-row results.
+   */
+  summary69: [string, number, number, number, number][];
+  summary68: [string, number, number, number, number][];
+  /** Optional "รหัส HA" column of the 2569 KPI sheet: KPI code -> HA reference text. */
+  haLinks: Record<string, string>;
+  /** Where this dataset came from (static file or an imported version). */
+  source: {
+    kind: "static" | "import";
+    versionId?: number;
+    createdAt?: string;
+    createdBy?: string;
+  };
 }

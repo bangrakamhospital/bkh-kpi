@@ -34,6 +34,9 @@ export const AUDIT_ACTIONS = [
   // external auditor access codes
   "access_code_create",
   "access_code_revoke",
+  // strategy & HA dataset (/strategy) imports
+  "strategy_import",
+  "strategy_restore",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -60,6 +63,8 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   audit_export: "ส่งออกบันทึกการใช้งาน",
   access_code_create: "สร้างลิงก์ผู้ตรวจภายนอก",
   access_code_revoke: "ยกเลิกลิงก์ผู้ตรวจภายนอก",
+  strategy_import: "นำเข้าข้อมูลยุทธศาสตร์ & HA",
+  strategy_restore: "กู้คืนข้อมูลยุทธศาสตร์ & HA",
 };
 
 export const AUDIT_ACTION_GROUPS = [
@@ -93,6 +98,8 @@ export const AUDIT_ACTION_GROUPS = [
       "audit_export",
       "access_code_create",
       "access_code_revoke",
+      "strategy_import",
+      "strategy_restore",
     ],
   },
 ] as const satisfies readonly {
