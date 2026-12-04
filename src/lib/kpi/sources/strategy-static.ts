@@ -28,11 +28,13 @@ interface RawData {
   o68: string[];
   k69: RawKpi69[];
   k68: RawKpi68[];
+  sum69?: [string, number, number, number, number][];
+  sum68?: [string, number, number, number, number][];
   haSec: [number, string][];
   ha: [number, string, string, Cell, Cell, Cell, Cell, Cell][];
 }
 
-const PART_NAMES = [
+export const PART_NAMES = [
   "Part I: การนำและกลยุทธ์",
   "Part II: ระบบงานสำคัญ",
   "Part III: กระบวนการดูแลผู้ป่วย",
@@ -116,5 +118,9 @@ export function loadStaticStrategy(): StrategyDashboardData {
     partNames: PART_NAMES,
     haSections,
     haItems,
+    summary69: data.sum69 ?? [],
+    summary68: data.sum68 ?? [],
+    haLinks: {},
+    source: { kind: "static" },
   };
 }

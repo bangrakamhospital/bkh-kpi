@@ -219,7 +219,7 @@ export function KpiView({
           </div>
         </div>
         <SelectField
-          label={is69 ? "ยุทธศาสตร์ (4 ด้าน)" : "เป้าประสงค์ (Goals ปี 2568)"}
+          label={is69 ? `ยุทธศาสตร์ (${data.strat69.length} ด้าน)` : "เป้าประสงค์ (Goals ปี 2568)"}
           value={filters.group}
           onChange={(group) => set({ group })}
           options={[
