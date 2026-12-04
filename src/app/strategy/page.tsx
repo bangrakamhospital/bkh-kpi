@@ -74,13 +74,14 @@ export default function StrategyPage(props: PageProps<"/strategy">) {
           {/* Client-side (Auth.js useSession): keeps the page a Partial Prerender. */}
           <HeaderAuth />
         </div>
+        <div className="mx-auto mt-4 w-full max-w-6xl px-4 sm:px-6">
+          <KpiTabs />
+        </div>
+        {/* Below the site tabs: these actions belong to this page only. */}
         <div className="mx-auto mt-3 w-full max-w-6xl px-4 sm:px-6">
           <Suspense fallback={<HeaderSlotFallback />}>
             <StrategyHeaderSlot />
           </Suspense>
-        </div>
-        <div className="mx-auto mt-4 w-full max-w-6xl px-4 sm:px-6">
-          <KpiTabs />
         </div>
       </header>
       <main className="mx-auto -mt-8 w-full max-w-6xl flex-1 px-4 pb-8 sm:px-6">
