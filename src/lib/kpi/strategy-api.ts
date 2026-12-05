@@ -5,6 +5,7 @@ import { revalidateTag } from "next/cache";
 import { adminError } from "@/lib/auth/admin-gate";
 import { isErpConfigured } from "@/lib/erp/db";
 import { errorCode, STRATEGY_CACHE_TAG } from "@/lib/kpi/strategy";
+import { formatYears } from "@/lib/kpi/strategy-import";
 import type {
   ImportPreview,
   StrategySourceInfo,
@@ -79,13 +80,14 @@ function fmt(n: number): string {
 
 /**
  * Short Thai summary of what an import replaced, e.g.
- * "KPI ยุทธศาสตร์ ปี 2569 (45 รายการ), HA Part I–IV (388 รายการ)".
+ * "KPI ปี 2570 (40 ข้อ), HA Part I–IV ปี 2566–2570 (388 รายการ)".
  */
 export function buildImportNote(preview: ImportPreview): string {
   const parts: string[] = [];
-  for (const b of preview.blocks) {
-    if (b.block !== "haPart") parts.push(`${b.label} (${fmt(b.newCount)} รายการ)`);
-  }
+  const kpi = preview.blocks
+    .filter((b) => b.block === "kpi" && b.year !== undefined)
+    .sort((a, b) => Number(a.year) - Number(b.year));
+  for (const b of kpi) parts.push(`KPI ปี ${b.year} (${fmt(b.newCount)} ข้อ)`);
   const ha = preview.blocks
     .filter((b) => b.block === "haPart" && b.partIdx !== undefined)
     .sort((a, b) => (a.partIdx ?? 0) - (b.partIdx ?? 0));
@@ -105,8 +107,12 @@ export function buildImportNote(preview: ImportPreview): string {
         return g.length === 1 ? first : `${first}–${end}`;
       })
       .join(", ");
+    const years = [...new Set(ha.flatMap((b) => b.years ?? []))].sort(
+      (a, b) => Number(a) - Number(b),
+    );
+    const yearText = years.length > 0 ? ` ปี ${formatYears(years)}` : "";
     const total = ha.reduce((sum, b) => sum + b.newCount, 0);
-    parts.push(`HA Part ${label} (${fmt(total)} รายการ)`);
+    parts.push(`HA Part ${label}${yearText} (${fmt(total)} รายการ)`);
   }
   return parts.join(", ") || "นำเข้าข้อมูล";
 }

@@ -2,7 +2,14 @@
  * Formatting / parsing helpers for the strategy & HA dataset.
  * Logic mirrors the original standalone dashboard.
  */
-import type { Cell, HaItem } from "@/lib/kpi/strategy-types";
+import {
+  HA_VISIBLE_YEARS,
+  type Cell,
+  type FiscalYear,
+  type HaItem,
+  type KpiYear,
+  type StrategyDashboardData,
+} from "@/lib/kpi/strategy-types";
 
 const NON_NUMERIC = new Set(["NA", "N/A", "-", "ผ่าน", "ไม่ผ่าน", "ไม่พบ"]);
 const cellFormat = new Intl.NumberFormat("th-TH", { maximumFractionDigits: 2 });
@@ -66,8 +73,43 @@ export function parseTargetLine(target: string, series: (number | null)[]): numb
   return num;
 }
 
-/** True when an HA indicator has a reported 2569 result (not empty / NA). */
-export function hasValue2569(item: HaItem): boolean {
-  const v = item.years[4];
+/** Value of an HA indicator in a fiscal year ("" when the year has no value). */
+export function haCell(item: HaItem, year: FiscalYear): Cell {
+  return item.values[year] ?? "";
+}
+
+/** True when an HA indicator has a reported result in `year` (not empty / NA). */
+export function hasHaValue(item: HaItem, year: FiscalYear): boolean {
+  const v = haCell(item, year);
   return v !== "" && v !== "NA" && v !== "N/A";
+}
+
+/** The HA years shown in tables, charts and cards: the last HA_VISIBLE_YEARS, ascending. */
+export function visibleHaYears(data: Pick<StrategyDashboardData, "haYears">): FiscalYear[] {
+  return data.haYears.slice(-HA_VISIBLE_YEARS);
+}
+
+/** "2565–2569" (first–last), a single year, or "" for none. */
+export function yearRange(years: readonly FiscalYear[]): string {
+  if (!years.length) return "";
+  const first = years[0];
+  const last = years[years.length - 1];
+  return first === last ? first : `${first}–${last}`;
+}
+
+/** "69" from "2569". */
+export function shortYear(year: FiscalYear): string {
+  return year.slice(-2);
+}
+
+/** Latest (L) and previous (P) KPI fiscal years of the dataset. */
+export function kpiYearPair(data: Pick<StrategyDashboardData, "kpiYears">): {
+  latest: KpiYear | null;
+  previous: KpiYear | null;
+} {
+  const n = data.kpiYears.length;
+  return {
+    latest: n ? data.kpiYears[n - 1] : null,
+    previous: n > 1 ? data.kpiYears[n - 2] : null,
+  };
 }

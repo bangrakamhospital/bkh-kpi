@@ -2,6 +2,7 @@ import "server-only";
 
 import { erpQuery, withErpTransaction, type Queryable } from "@/lib/erp/db";
 import type { StrategyVersionInfo } from "@/lib/kpi/strategy-import-types";
+import { normalizeStrategyData } from "@/lib/kpi/strategy-normalize";
 import type { StrategyDashboardData } from "@/lib/kpi/strategy-types";
 
 /**
@@ -13,7 +14,10 @@ import type { StrategyDashboardData } from "@/lib/kpi/strategy-types";
  *
  * `data` is StrategyDashboardData WITHOUT `source` (the page fills
  * `source` from the row). Aggregates only; file contents are never
- * stored, only the uploaded file names.
+ * stored, only the uploaded file names. Rows are always read through
+ * normalizeStrategyData(): rows written before fiscal years came from the
+ * data (PR #40 shape: kpi2569 / kpi2568 / HA years as a 5-tuple) are
+ * converted on read; new rows and restored copies use the current shape.
  *
  * Errors: ErpConfigError (not configured) / ErpDbError (SQLSTATE only).
  */
@@ -101,30 +105,6 @@ function stripSource(
   return rest;
 }
 
-const ARRAY_KEYS = [
-  "kpi2569",
-  "kpi2568",
-  "strat69",
-  "goals68",
-  "partNames",
-  "haSections",
-  "haItems",
-  "summary69",
-  "summary68",
-] as const;
-
-/**
- * Light shape check of a stored dataset (we wrote it, but a bad row must
- * make the page fall back to the static dataset instead of crashing).
- */
-export function isStoredStrategyData(value: unknown): value is StoredStrategyData {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const obj = value as Record<string, unknown>;
-  if (!ARRAY_KEYS.every((k) => Array.isArray(obj[k]))) return false;
-  const links = obj.haLinks;
-  return !!links && typeof links === "object" && !Array.isArray(links);
-}
-
 /** The active version with its dataset, or null when none is active / the row is unusable. */
 export async function getActiveVersion(): Promise<ActiveStrategyVersion | null> {
   const rows = await erpQuery<VersionRow & { data: unknown }>(
@@ -132,11 +112,12 @@ export async function getActiveVersion(): Promise<ActiveStrategyVersion | null> 
   );
   const row = rows[0];
   if (!row) return null;
-  if (!isStoredStrategyData(row.data)) {
+  const data = normalizeStrategyData(row.data);
+  if (!data) {
     console.error(`[strategy-store] active version ${row.id} has an invalid dataset shape`);
     return null;
   }
-  return { info: toInfo(row), data: stripSource(row.data) };
+  return { info: toInfo(row), data };
 }
 
 /** Newest first, at most `limit` (<= 50) versions, without the datasets. */
@@ -212,11 +193,13 @@ export async function restoreVersion(
     );
     const source = rows[0];
     if (!source) return null;
-    if (!isStoredStrategyData(source.data)) {
+    // An old-shape row is restored as a copy in the current shape.
+    const data = normalizeStrategyData(source.data);
+    if (!data) {
       throw new Error(`strategy_dataset ${id} has an invalid dataset shape`);
     }
     return insertActive(tx, {
-      data: source.data,
+      data,
       fileNames: source.file_names ?? [],
       note: `กู้คืนจากเวอร์ชัน #${id}: ${source.note}`,
       kind: "restore",

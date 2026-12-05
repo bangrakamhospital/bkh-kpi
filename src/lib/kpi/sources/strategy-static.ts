@@ -2,9 +2,11 @@ import "server-only";
 
 import type {
   Cell,
+  FiscalYear,
   HaItem,
   HaSection,
   Kpi,
+  KpiSummaryRow,
   StrategyDashboardData,
 } from "@/lib/kpi/strategy-types";
 import raw from "./strategy-static.json";
@@ -28,8 +30,8 @@ interface RawData {
   o68: string[];
   k69: RawKpi69[];
   k68: RawKpi68[];
-  sum69?: [string, number, number, number, number][];
-  sum68?: [string, number, number, number, number][];
+  sum69?: KpiSummaryRow[];
+  sum68?: KpiSummaryRow[];
   haSec: [number, string][];
   ha: [number, string, string, Cell, Cell, Cell, Cell, Cell][];
 }
@@ -40,6 +42,9 @@ export const PART_NAMES = [
   "Part III: กระบวนการดูแลผู้ป่วย",
   "Part IV: ผลลัพธ์การดำเนินงาน",
 ];
+
+/** Fiscal years of the five HA value columns of the static dataset (column order). */
+const STATIC_HA_YEARS: FiscalYear[] = ["2565", "2566", "2567", "2568", "2569"];
 
 export function loadStaticStrategy(): StrategyDashboardData {
   const data = raw as unknown as RawData;
@@ -106,21 +111,36 @@ export function loadStaticStrategy(): StrategyDashboardData {
       secName: sec.secName,
       name: untok(r[1]),
       target: untok(r[2]),
-      years: [r[3], r[4], r[5], r[6], r[7]],
+      // "" stays a key (shown as "—"), exactly like the former 5-tuple.
+      values: Object.fromEntries(
+        STATIC_HA_YEARS.map((year, i): [FiscalYear, Cell] => [year, r[3 + i]]),
+      ),
     };
   });
 
   return {
-    kpi2569,
-    kpi2568,
-    strat69,
-    goals68,
+    kpiYears: [
+      {
+        year: "2568",
+        format: "goal",
+        groups: goals68,
+        kpis: kpi2568,
+        summary: data.sum68 ?? [],
+        haLinks: {},
+      },
+      {
+        year: "2569",
+        format: "strategy",
+        groups: strat69,
+        kpis: kpi2569,
+        summary: data.sum69 ?? [],
+        haLinks: {},
+      },
+    ],
     partNames: PART_NAMES,
+    haYears: [...STATIC_HA_YEARS],
     haSections,
     haItems,
-    summary69: data.sum69 ?? [],
-    summary68: data.sum68 ?? [],
-    haLinks: {},
     source: { kind: "static" },
   };
 }

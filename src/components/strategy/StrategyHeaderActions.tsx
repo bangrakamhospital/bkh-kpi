@@ -8,7 +8,9 @@ import { formatThaiDateTime } from "./import-client";
 import { ImportDialog } from "./ImportDialog";
 
 export interface StrategyHeaderSummary {
-  latestYear: string;
+  /** Latest KPI fiscal year ("2570"), or null when no KPI year is loaded. */
+  latestYear: string | null;
+  /** Groups (strategies / goals) and KPIs of the latest year. */
   strategyCount: number;
   kpiCount: number;
   haCount: number;
@@ -35,10 +37,16 @@ export function StrategyHeaderActions({ summary }: { summary: StrategyHeaderSumm
   return (
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-center gap-2">
-        <span className={badgeClass}>ปีงบประมาณล่าสุด: {summary.latestYear}</span>
-        <span className={badgeClass}>
-          {summary.strategyCount} ยุทธศาสตร์ • {summary.kpiCount} KPI
-        </span>
+        {summary.latestYear ? (
+          <>
+            <span className={badgeClass}>ปีงบประมาณล่าสุด: {summary.latestYear}</span>
+            <span className={badgeClass}>
+              {summary.strategyCount} ยุทธศาสตร์ • {summary.kpiCount} KPI
+            </span>
+          </>
+        ) : (
+          <span className={badgeClass}>ยังไม่มีข้อมูล KPI ยุทธศาสตร์</span>
+        )}
         <span className={badgeClass}>HA Part I–IV • {summary.haCount} ตัวชี้วัด</span>
         {isAdmin && (
           <button

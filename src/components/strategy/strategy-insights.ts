@@ -4,14 +4,31 @@
  * dataset, so an import really changes what is shown. Logic ports the
  * former standalone dashboard (initExecutiveView, buildAutoDomainAlignments,
  * resolveHaMatches, renderDataQualityAudit).
+ *
+ * Fiscal years come from the data: "latest" = the last KPI year (L),
+ * "previous" = the one before it (P, may be missing); HA trends use the
+ * last HA_VISIBLE_YEARS of data.haYears.
  */
-import type {
-  Cell,
-  HaItem,
-  Kpi,
-  StrategyDashboardData,
+import {
+  HA_VISIBLE_YEARS,
+  type Cell,
+  type FiscalYear,
+  type HaItem,
+  type Kpi,
+  type KpiSummaryRow,
+  type KpiYear,
+  type StrategyDashboardData,
 } from "@/lib/kpi/strategy-types";
-import { fmtCell, fmtTarget, hasValue2569, parseNum } from "@/lib/kpi/strategy-format";
+import {
+  fmtCell,
+  fmtTarget,
+  haCell,
+  hasHaValue,
+  kpiYearPair,
+  parseNum,
+  shortYear,
+  visibleHaYears,
+} from "@/lib/kpi/strategy-format";
 
 // ---------------------------------------------------------------------------
 // Basic helpers
@@ -81,13 +98,11 @@ export interface HaSpan {
   lastRaw: Cell;
 }
 
-const SHORT_YEARS = ["65", "66", "67", "68", "69"];
-
-/** First and last reported year of an HA indicator. */
-export function haSpan(item: HaItem | null | undefined): HaSpan {
+/** First and last reported year of an HA indicator within `years` (the visible HA years). */
+export function haSpan(item: HaItem | null | undefined, years: readonly FiscalYear[]): HaSpan {
   if (!item) return { text: "—", firstNum: null, lastNum: null, lastRaw: "" };
-  const valid = item.years
-    .map((v, i) => [SHORT_YEARS[i], v] as const)
+  const valid = years
+    .map((y) => [shortYear(y), haCell(item, y)] as const)
     .filter(([, v]) => isReported(v));
   if (!valid.length) return { text: "รอข้อมูล", firstNum: null, lastNum: null, lastRaw: "" };
   const [firstYr, firstVal] = valid[0];
@@ -190,7 +205,7 @@ export function resolveHaMatches(
   return { matched, unmatched };
 }
 
-type SummaryRow = StrategyDashboardData["summary69"][number];
+type SummaryRow = KpiSummaryRow;
 
 function summaryTotalRow(rows: SummaryRow[]): SummaryRow | null {
   return rows.find((r) => String(r[0]).includes("รวม")) ?? null;
@@ -270,7 +285,7 @@ export function summaryMismatch(
 // Executive view
 // ---------------------------------------------------------------------------
 
-/** Short two-line chart labels of the known 2569 strategies. */
+/** Short two-line chart labels of the known strategies (FY 2569 names). */
 const KNOWN_STRATEGY_LABELS: Record<string, string[]> = {
   "ยุทธศาสตร์ที่ 1 การพัฒนาระบบบริการสุขภาพสู่ความเป็นเลิศ": ["ยุทธศาสตร์ที่ 1", "(บริการสู่ความเป็นเลิศ)"],
   "ยุทธศาสตร์ที่ 2 การพัฒนาสุขภาวะเชิงรุกและการจัดการโรคสำคัญในพื้นที่": [
@@ -304,9 +319,10 @@ export interface StrategyStat extends PassStats {
 }
 
 export interface FinanceInsight {
-  /** "ระดับ 3", or null when no financial-crisis KPI / HA item exists. */
-  level69: string | null;
-  level68: string | null;
+  /** "ระดับ 3" in the latest KPI year, or null when no financial-crisis KPI / HA item exists. */
+  levelLatest: string | null;
+  /** Same for the previous KPI year (null when there is no previous year). */
+  levelPrevious: string | null;
   /** Lower level = better. */
   trend: "better" | "worse" | "same" | null;
   /** "NWC บวก" / "NWC ติดลบ" / "NWC <text>". */
@@ -318,22 +334,35 @@ export interface FinanceInsight {
 }
 
 export interface TrendInsight {
+  /** Fiscal years of the chart (visible HA years plus KPI years, last HA_VISIBLE_YEARS). */
+  years: FiscalYear[];
+  /** "ปี 2565" … */
   labels: string[];
-  /** HA I-2 "ร้อยละของตัวชี้วัดตามแผนยุทธศาสตร์…" 2565..2569 (null = not reported / not found). */
+  /** HA I-2 "ร้อยละของตัวชี้วัดตามแผนยุทธศาสตร์…" per year (null = not reported / not found). */
   haReported: (number | null)[];
-  /** Per-row count of the KPI sheets (2568, 2569 only). */
+  /** Per-row count of the KPI sheet of each year (null = no KPI sheet that year). */
   counted: (number | null)[];
+  /** KPI years that appear in `years`, ascending. */
+  countedYears: FiscalYear[];
   haItemFound: boolean;
   note: RichText;
 }
 
 export interface ExecutiveInsights {
-  all69: PassStats;
-  all68: PassStats;
+  /** Latest KPI year (L). */
+  latest: KpiYear;
+  /** The KPI year before it (P), or null. */
+  previous: KpiYear | null;
+  latestStats: PassStats;
+  previousStats: PassStats | null;
   strategies: StrategyStat[];
-  failed69: Kpi[];
+  failed: Kpi[];
   haTotal: number;
-  ha69Count: number;
+  /** Latest HA year ("" when there are no HA years) and the items that have a value in it. */
+  haLatestYear: FiscalYear;
+  haLatestCount: number;
+  /** Visible HA years (for "ครอบคลุมแนวโน้ม n ปี"). */
+  haVisibleYears: FiscalYear[];
   /** "หมายเหตุ: ตารางสรุปท้ายชีต…" or the automatic-count note. */
   passNote: string;
   finance: FinanceInsight;
@@ -357,87 +386,99 @@ function nwcText(k: Kpi | null): string | null {
   return `NWC ${e.disp}`;
 }
 
+/** Financial level of a KPI year: the KPI's latest quarter, else the HA item's value of that year. */
+function financeLevel(year: KpiYear, finHa: HaItem | undefined): Cell | null {
+  const e = latestKpiEntry(findKpi(year.kpis, FIN_KPI_KEYWORDS));
+  if (e.quarter) return e.raw;
+  if (!finHa) return null;
+  const v = haCell(finHa, year.year);
+  return isReported(v) ? v : null;
+}
+
 export function financeInsight(data: StrategyDashboardData): FinanceInsight {
+  const { latest, previous } = kpiYearPair(data);
+  const K = latest?.kpis ?? [];
   const finHa = data.haItems.find(
     (it) => it.name.includes("วิกฤตการณ์ทางการเงิน") || it.name.includes("ระดับวิกฤตทางการเงิน"),
   );
-  const fin69 = findKpi(data.kpi2569, FIN_KPI_KEYWORDS);
-  const fin68 = findKpi(data.kpi2568, FIN_KPI_KEYWORDS);
-  const e69 = latestKpiEntry(fin69);
-  const e68 = latestKpiEntry(fin68);
-  const raw69: Cell | null = e69.quarter ? e69.raw : finHa && isReported(finHa.years[4]) ? finHa.years[4] : null;
-  const raw68: Cell | null = e68.quarter ? e68.raw : finHa && isReported(finHa.years[3]) ? finHa.years[3] : null;
+  const rawL = latest ? financeLevel(latest, finHa) : null;
+  const rawP = previous ? financeLevel(previous, finHa) : null;
 
-  const n69 = raw69 === null ? null : parseNum(raw69);
-  const n68 = raw68 === null ? null : parseNum(raw68);
-  const trend =
-    n69 === null || n68 === null ? null : n69 < n68 ? "better" : n69 > n68 ? "worse" : "same";
+  const nL = rawL === null ? null : parseNum(rawL);
+  const nP = rawP === null ? null : parseNum(rawP);
+  const trend = nL === null || nP === null ? null : nL < nP ? "better" : nL > nP ? "worse" : "same";
 
-  const sat = findKpi(data.kpi2569, ["ความพึงพอใจโดยรวม"]);
+  const sat = findKpi(K, ["ความพึงพอใจโดยรวม"]);
   const satEntry = latestKpiEntry(sat);
   const satisfaction = satEntry.quarter
     ? `ความพึงพอใจรวม ${satEntry.disp}${satEntry.disp.includes("%") ? "" : "%"}`
     : null;
 
   const smartHa = data.haItems.find((it) => it.name.includes("Smart Hospital"));
-  const smartRaw = haSpan(smartHa).lastRaw;
+  const smartRaw = haSpan(smartHa, visibleHaYears(data)).lastRaw;
   const smartHospital = smartHa && smartRaw !== "" ? `Smart Hospital ${fmtCell(smartRaw)}` : null;
 
   return {
-    level69: raw69 === null ? null : levelText(raw69),
-    level68: raw68 === null ? null : levelText(raw68),
+    levelLatest: rawL === null ? null : levelText(rawL),
+    levelPrevious: rawP === null ? null : levelText(rawP),
     trend,
-    nwc: nwcText(findKpi(data.kpi2569, ["nwc"])),
+    nwc: nwcText(findKpi(K, ["nwc"])),
     satisfaction,
     smartHospital,
   };
 }
 
-const TREND_LABELS = ["ปี 2565", "ปี 2566", "ปี 2567", "ปี 2568", "ปี 2569"];
 /** HA target for the organisation-level achievement (> 80%). */
 export const HA_STRATEGY_TARGET = 80;
 
 function trendInsight(
   data: StrategyDashboardData,
-  all69: PassStats,
-  all68: PassStats,
+  latest: KpiYear,
+  previous: KpiYear | null,
+  latestStats: PassStats,
+  previousStats: PassStats | null,
   strategies: StrategyStat[],
 ): TrendInsight {
+  const L = latest.year;
+  const P = previous?.year ?? null;
+  const years = [...new Set([...visibleHaYears(data), ...data.kpiYears.map((y) => y.year)])]
+    .sort()
+    .slice(-HA_VISIBLE_YEARS);
   const haItem = data.haItems.find((it) => it.name.includes("แผนยุทธศาสตร์และเข็มมุ่งระดับองค์กร"));
-  const haReported = haItem ? haItem.years.map((v) => parseNum(v)) : [null, null, null, null, null];
-  const counted = [
-    null,
-    null,
-    null,
-    all68.total ? Number(pct2(all68.pct)) : null,
-    all69.total ? Number(pct2(all69.pct)) : null,
-  ];
+  const haAt = (y: FiscalYear | null) => (haItem && y ? parseNum(haCell(haItem, y)) : null);
+  const haReported = years.map((y) => haAt(y));
+  const counted = years.map((y) => {
+    const ky = data.kpiYears.find((k) => k.year === y);
+    return ky && ky.kpis.length ? Number(pct2(passStats(ky.kpis).pct)) : null;
+  });
+  const countedYears = years.filter((y) => data.kpiYears.some((k) => k.year === y));
 
   const note: RichText = [];
-  const ha68 = haReported[3];
-  const ha69 = haReported[4];
-  if (ha68 !== null && ha69 !== null) {
+  const haP = haAt(P);
+  const haL = haAt(L);
+  const countedL = latestStats.total ? Number(pct2(latestStats.pct)) : null;
+  if (haP !== null && haL !== null) {
     note.push(
-      `ผลการบรรลุ KPI ระดับองค์กร${ha69 >= ha68 ? "ฟื้นตัวจาก " : "ลดลงจาก "}`,
-      strong(`${pct2(ha68)}%`),
-      ` ในปี 2568 ${ha69 >= ha68 ? "ขึ้นมาอยู่ที่ " : "มาอยู่ที่ "}`,
-      strong(`${pct2(ha69)}%`),
+      `ผลการบรรลุ KPI ระดับองค์กร${haL >= haP ? "ฟื้นตัวจาก " : "ลดลงจาก "}`,
+      strong(`${pct2(haP)}%`),
+      ` ในปี ${P} ${haL >= haP ? "ขึ้นมาอยู่ที่ " : "มาอยู่ที่ "}`,
+      strong(`${pct2(haL)}%`),
     );
-    if (counted[4] !== null && pct2(counted[4]) !== pct2(ha69)) {
-      note.push(" (หรือ ", strong(`${pct2(all69.pct)}%`), ` เมื่อนับรายข้อครบ ${all69.total} ข้อ)`);
+    if (countedL !== null && pct2(countedL) !== pct2(haL)) {
+      note.push(" (หรือ ", strong(`${pct2(latestStats.pct)}%`), ` เมื่อนับรายข้อครบ ${latestStats.total} ข้อ)`);
     }
-    note.push(" ในปี 2569 ");
-  } else if (all69.total) {
-    note.push("ผลการบรรลุ KPI ยุทธศาสตร์เมื่อนับรายข้อ ปี 2569 อยู่ที่ ", strong(`${pct2(all69.pct)}%`));
-    if (all68.total) note.push(" (ปี 2568 ", strong(`${pct2(all68.pct)}%`), ")");
+    note.push(` ในปี ${L} `);
+  } else if (latestStats.total) {
+    note.push(`ผลการบรรลุ KPI ยุทธศาสตร์เมื่อนับรายข้อ ปี ${L} อยู่ที่ `, strong(`${pct2(latestStats.pct)}%`));
+    if (previousStats?.total) note.push(` (ปี ${P} `, strong(`${pct2(previousStats.pct)}%`), ")");
     note.push(" ");
   }
-  const latest = ha69 ?? (all69.total ? all69.pct : null);
-  if (latest !== null) {
+  const latestPct = haL ?? (latestStats.total ? latestStats.pct : null);
+  if (latestPct !== null) {
     note.push(
-      latest > HA_STRATEGY_TARGET
+      latestPct > HA_STRATEGY_TARGET
         ? "ผ่านเกณฑ์เป้าหมาย HA (>80%)"
-        : latest >= HA_STRATEGY_TARGET - 10
+        : latestPct >= HA_STRATEGY_TARGET - 10
           ? "เข้าใกล้เกณฑ์เป้าหมาย HA (>80%)"
           : "ยังต่ำกว่าเกณฑ์เป้าหมาย HA (>80%)",
     );
@@ -449,36 +490,52 @@ function trendInsight(
   if (worst) {
     const short = worst.chartLabel.join(" ");
     note.push(
-      ` โดยจุดเน้นสำคัญคือ KPI ที่ยังไม่ผ่าน ${all69.fail} ข้อ ซึ่งอยู่ใน${short} มากที่สุด (${worst.fail} ข้อ)`,
+      ` โดยจุดเน้นสำคัญคือ KPI ที่ยังไม่ผ่าน ${latestStats.fail} ข้อ ซึ่งอยู่ใน${short} มากที่สุด (${worst.fail} ข้อ)`,
     );
   }
 
-  return { labels: TREND_LABELS, haReported, counted, haItemFound: Boolean(haItem), note };
+  return {
+    years,
+    labels: years.map((y) => `ปี ${y}`),
+    haReported,
+    counted,
+    countedYears,
+    haItemFound: Boolean(haItem),
+    note,
+  };
 }
 
-export function executiveInsights(data: StrategyDashboardData): ExecutiveInsights {
-  const all69 = passStats(data.kpi2569);
-  const all68 = passStats(data.kpi2568);
-  const strategies: StrategyStat[] = data.strat69.map((name, idx) => ({
+/** Executive figures of the latest KPI year, or null when the dataset has no KPI year. */
+export function executiveInsights(data: StrategyDashboardData): ExecutiveInsights | null {
+  const { latest, previous } = kpiYearPair(data);
+  if (!latest) return null;
+  const latestStats = passStats(latest.kpis);
+  const previousStats = previous ? passStats(previous.kpis) : null;
+  const strategies: StrategyStat[] = latest.groups.map((name, idx) => ({
     idx,
     name,
     chartLabel: strategyChartLabel(name),
-    ...passStats(data.kpi2569.filter((k) => k.groupIdx === idx)),
+    ...passStats(latest.kpis.filter((k) => k.groupIdx === idx)),
   }));
-  const mismatch = summaryMismatch(data.summary69, data.kpi2569, data.strat69.length);
+  const mismatch = summaryMismatch(latest.summary, latest.kpis, latest.groups.length);
   const passNote = mismatch
     ? `หมายเหตุ: ตารางสรุปท้ายชีตต้นฉบับระบุ ${pct2(mismatch.sumPct)}% (${mismatch.sumPass}/${mismatch.sumTotal} ข้อ)*`
-    : `คำนวณอัตโนมัติจากผลรายข้อ (${all69.total} รายการ)`;
+    : `คำนวณอัตโนมัติจากผลรายข้อ (${latestStats.total} รายการ)`;
+  const haLatestYear = data.haYears[data.haYears.length - 1] ?? "";
   return {
-    all69,
-    all68,
+    latest,
+    previous,
+    latestStats,
+    previousStats,
     strategies,
-    failed69: data.kpi2569.filter((k) => k.status === 0),
+    failed: latest.kpis.filter((k) => k.status === 0),
     haTotal: data.haItems.length,
-    ha69Count: data.haItems.filter(hasValue2569).length,
+    haLatestYear,
+    haLatestCount: haLatestYear ? data.haItems.filter((it) => hasHaValue(it, haLatestYear)).length : 0,
+    haVisibleYears: visibleHaYears(data),
     passNote,
     finance: financeInsight(data),
-    trend: trendInsight(data, all69, all68, strategies),
+    trend: trendInsight(data, latest, previous, latestStats, previousStats, strategies),
   };
 }
 
@@ -509,8 +566,12 @@ function allExplicit(list: (Kpi | null)[], explicit: Set<string>): boolean {
 
 /** The six standard domain cards, matched by keywords (skips domains fully covered by explicit links). */
 export function autoAlignments(data: StrategyDashboardData, explicit: Set<string>): AlignmentCard[] {
-  const K = data.kpi2569;
+  const { latest } = kpiYearPair(data);
+  if (!latest) return [];
+  const K = latest.kpis;
+  const L = latest.year;
   const H = data.haItems;
+  const years = visibleHaYears(data);
   const cards: AlignmentCard[] = [];
   const codes = (list: (Kpi | null)[], sep = ", ") => present(list).map((k) => k.code).join(sep);
 
@@ -527,17 +588,17 @@ export function autoAlignments(data: StrategyDashboardData, explicit: Set<string
         : "",
     ];
     const hParts = [
-      haDmCtrl ? `HbA1C <7%: ${haSpan(haDmCtrl).text}` : "",
-      haDmRem ? `Remission: ${haSpan(haDmRem).text}` : "",
+      haDmCtrl ? `HbA1C <7%: ${haSpan(haDmCtrl, years).text}` : "",
+      haDmRem ? `Remission: ${haSpan(haDmRem, years).text}` : "",
     ];
     cards.push({
       key: "auto-dm",
       explicit: false,
       domain: `${(kDmCtrl ?? kDmRem)?.groupShort || "ยุทธศาสตร์ที่ 1"} • โรคไม่ติดต่อเรื้อรัง (DM)`,
       title: "การควบคุมระดับน้ำตาลในผู้ป่วยเบาหวาน & DM Remission",
-      kpiLabel: `KPI ปี 2569 (${codes([kDmCtrl, kDmRem], " / ")})`,
+      kpiLabel: `KPI ปี ${L} (${codes([kDmCtrl, kDmRem], " / ")})`,
       kpiVal: kParts.filter(Boolean).join(" | "),
-      haLabel: "แนวโน้ม HA 5 ปี (III-3)",
+      haLabel: `แนวโน้ม HA ${years.length} ปี (III-3)`,
       haVal: hParts.filter(Boolean).join(" | ") || "—",
       insight:
         kDmRem?.status === 1
@@ -568,13 +629,13 @@ export function autoAlignments(data: StrategyDashboardData, explicit: Set<string
       explicit: false,
       domain: `${(kNewDm ?? kScrDm)?.groupShort || "ยุทธศาสตร์ที่ 2"} • สุขภาวะเชิงรุกและควบคุมโรคในพื้นที่`,
       title: "การคัดกรองและลดอุบัติการณ์ผู้ป่วยเบาหวาน/ความดันรายใหม่",
-      kpiLabel: `KPI ปี 2569 (${codes([kScrDm, kScrHt, kNewDm, kNewHt])})`,
+      kpiLabel: `KPI ปี ${L} (${codes([kScrDm, kScrHt, kNewDm, kNewHt])})`,
       kpiVal: [scr, neu].filter(Boolean).join(" | "),
-      haLabel: "แนวโน้ม HA 5 ปี (II-9 & IV-94)",
+      haLabel: `แนวโน้ม HA ${years.length} ปี (II-9 & IV-94)`,
       haVal:
         [
-          haNewDm ? `ป่วยใหม่ DM: ${haSpan(haNewDm).text}` : "",
-          haNewHt ? `HT: ${haSpan(haNewHt).text}` : "",
+          haNewDm ? `ป่วยใหม่ DM: ${haSpan(haNewDm, years).text}` : "",
+          haNewHt ? `HT: ${haSpan(haNewHt, years).text}` : "",
         ]
           .filter(Boolean)
           .join(" | ") || "—",
@@ -601,11 +662,11 @@ export function autoAlignments(data: StrategyDashboardData, explicit: Set<string
       explicit: false,
       domain: `${(kTb ?? kEms ?? kStroke)?.groupShort || "ยุทธศาสตร์ที่ 2"} • โรคสำคัญและการแพทย์ฉุกเฉิน`,
       title: "การเข้าถึงบริการฉุกเฉิน EMS, Stroke และการรักษาวัณโรค (TB)",
-      kpiLabel: `KPI ปี 2569 (${codes([kTb, kEms, kStroke])})`,
+      kpiLabel: `KPI ปี ${L} (${codes([kTb, kEms, kStroke])})`,
       kpiVal: kParts.filter(Boolean).join(" | "),
-      haLabel: "แนวโน้ม HA 5 ปี (I-6 & III-3)",
+      haLabel: `แนวโน้ม HA ${years.length} ปี (I-6 & III-3)`,
       haVal:
-        [haTb ? `TB สำเร็จ: ${haSpan(haTb).text}` : "", haEms ? `EMS: ${haSpan(haEms).text}` : ""]
+        [haTb ? `TB สำเร็จ: ${haSpan(haTb, years).text}` : "", haEms ? `EMS: ${haSpan(haEms, years).text}` : ""]
           .filter(Boolean)
           .join(" | ") || "—",
       insight:
@@ -621,13 +682,13 @@ export function autoAlignments(data: StrategyDashboardData, explicit: Set<string
   const haTele = findHa(H, ["telemedicine"], "III-4.3");
   const haSmart = findHa(H, ["smart hospital"], "I-2");
   if ((kHait || kTele) && !allExplicit([kHait, kTele], explicit)) {
-    const smartLast = haSpan(haSmart).lastRaw;
+    const smartLast = haSpan(haSmart, years).lastRaw;
     const kParts = [
       kTele ? `Telemedicine ${latestKpiEntry(kTele).disp} ครั้ง (${statusWord(kTele)})` : "",
       kHait ? `HAIT Plus (${statusWord(kHait)} เป้า ${kHait.target})` : "",
     ];
     const hParts = [
-      haTele ? `Telemed รพ.–รพ.สต.: ${haSpan(haTele).text}` : "",
+      haTele ? `Telemed รพ.–รพ.สต.: ${haSpan(haTele, years).text}` : "",
       haSmart ? `Smart Hospital: ${smartLast === "" ? "-" : fmtCell(smartLast)}` : "",
     ];
     cards.push({
@@ -635,7 +696,7 @@ export function autoAlignments(data: StrategyDashboardData, explicit: Set<string
       explicit: false,
       domain: `${(kTele ?? kHait)?.groupShort || "ยุทธศาสตร์ที่ 3"} • ดิจิทัลและนวัตกรรมบริการ`,
       title: "การขยายบริการ Telemedicine และมาตรฐาน HAIT Plus",
-      kpiLabel: `KPI ปี 2569 (${codes([kHait, kTele])})`,
+      kpiLabel: `KPI ปี ${L} (${codes([kHait, kTele])})`,
       kpiVal: kParts.filter(Boolean).join(" | "),
       haLabel: "แนวโน้ม HA (I-2 & III-4.3 ฌ)",
       haVal: hParts.filter(Boolean).join(" | ") || "—",
@@ -660,18 +721,18 @@ export function autoAlignments(data: StrategyDashboardData, explicit: Set<string
       kNwc ? `NWC: ${latestKpiEntry(kNwc).disp} (${statusWord(kNwc)})` : "",
     ];
     const hParts = [
-      haFin ? `วิกฤตการเงิน: ${haSpan(haFin).text}` : "",
-      haCmi ? `CMI: ${haSpan(haCmi).text}` : "",
-      haCash ? `Cash Ratio: ${fmtCell(haSpan(haCash).lastRaw)}` : "",
+      haFin ? `วิกฤตการเงิน: ${haSpan(haFin, years).text}` : "",
+      haCmi ? `CMI: ${haSpan(haCmi, years).text}` : "",
+      haCash ? `Cash Ratio: ${fmtCell(haSpan(haCash, years).lastRaw)}` : "",
     ];
     cards.push({
       key: "auto-finance",
       explicit: false,
       domain: `${(kFin ?? kRev ?? kNwc)?.groupShort || "ยุทธศาสตร์ที่ 4"} • ความมั่นคงทางการเงินและการบริหารทรัพยากร`,
       title: "การฟื้นฟูสถานะทางการเงิน ค่า CMI และสภาพคล่อง",
-      kpiLabel: `KPI ปี 2569 (${codes([kFin, kRev, kNwc])})`,
+      kpiLabel: `KPI ปี ${L} (${codes([kFin, kRev, kNwc])})`,
       kpiVal: kParts.filter(Boolean).join(" | "),
-      haLabel: "แนวโน้ม HA 5 ปี (I-2, II-5 & IV-100)",
+      haLabel: `แนวโน้ม HA ${years.length} ปี (I-2, II-5 & IV-100)`,
       haVal: hParts.filter(Boolean).join(" | ") || "—",
       insight:
         "ติดตามความสัมพันธ์ระหว่างการฟื้นฟูสภาพคล่องทางการเงิน (NWC และสัดส่วนรายได้ต่อค่าใช้จ่าย) คู่ขนานกับการพัฒนาคุณภาพเวชระเบียนและค่า CMI ของโรงพยาบาล",
@@ -692,18 +753,18 @@ export function autoAlignments(data: StrategyDashboardData, explicit: Set<string
       kComp ? `ร้องเรียน ${latestKpiEntry(kComp).disp} เรื่อง (${statusWord(kComp)})` : "",
     ];
     const hParts = [
-      haOpd ? `OPD ${fmtCell(haSpan(haOpd).lastRaw)}%` : "",
-      haIpd ? `IPD ${fmtCell(haSpan(haIpd).lastRaw)}%` : "",
-      haEng ? `ผูกพันองค์กร ${fmtCell(haSpan(haEng).lastRaw)}%` : "",
+      haOpd ? `OPD ${fmtCell(haSpan(haOpd, years).lastRaw)}%` : "",
+      haIpd ? `IPD ${fmtCell(haSpan(haIpd, years).lastRaw)}%` : "",
+      haEng ? `ผูกพันองค์กร ${fmtCell(haSpan(haEng, years).lastRaw)}%` : "",
     ];
     cards.push({
       key: "auto-people",
       explicit: false,
       domain: `${(kSat ?? kHappy ?? kComp)?.groupShort || "ยุทธศาสตร์ที่ 4"} • บุคลากรและผู้รับบริการ`,
       title: "ดัชนีความสุขบุคลากร (Happinometer) และความพึงพอใจผู้รับบริการ",
-      kpiLabel: `KPI ปี 2569 (${codes([kHappy, kSat, kComp])})`,
+      kpiLabel: `KPI ปี ${L} (${codes([kHappy, kSat, kComp])})`,
       kpiVal: kParts.filter(Boolean).join(" | "),
-      haLabel: "แนวโน้ม HA 5 ปี (I-3 & I-5)",
+      haLabel: `แนวโน้ม HA ${years.length} ปี (I-3 & I-5)`,
       haVal: hParts.filter(Boolean).join(" | ") || "—",
       insight:
         kComp?.status === 0
@@ -722,14 +783,20 @@ export interface AlignInsights {
   unmatchedLinks: string[];
 }
 
-/** Explicit cards from data.haLinks (KPI code -> HA reference) followed by the auto domain cards. */
+/**
+ * Explicit cards from the latest KPI year's haLinks (KPI code -> HA
+ * reference) followed by the auto domain cards.
+ */
 export function alignInsights(data: StrategyDashboardData): AlignInsights {
   const explicitCards: AlignmentCard[] = [];
   const explicit = new Set<string>();
   const unmatchedLinks: string[] = [];
+  const latestYear = kpiYearPair(data).latest;
+  const L = latestYear?.year ?? "";
+  const years = visibleHaYears(data);
 
-  for (const k of data.kpi2569) {
-    const link = data.haLinks[k.code];
+  for (const k of latestYear?.kpis ?? []) {
+    const link = latestYear?.haLinks[k.code];
     if (!link || !link.trim()) continue;
     explicit.add(k.code);
     const { matched, unmatched } = resolveHaMatches(data.haItems, link);
@@ -742,15 +809,15 @@ export function alignInsights(data: StrategyDashboardData): AlignInsights {
     let insight = `ตัวชี้วัด ${k.code} มีสถานะ "${statusWord(k)}" (ค่าล่าสุด ${latest.disp} เทียบเป้าหมาย ${target}) กรุณาตรวจสอบรหัส HA ที่อ้างอิง`;
     if (matched.length) {
       haLabel = `มาตรฐาน HA (${matched.map((m) => m.secName.split(" ")[0]).join(", ")})`;
-      haVal = matched.map((m) => `${truncate(m.name, 34)}: ${haSpan(m).text}`).join(" | ");
-      const sp = haSpan(matched[0]);
+      haVal = matched.map((m) => `${truncate(m.name, 34)}: ${haSpan(m, years).text}`).join(" | ");
+      const sp = haSpan(matched[0], years);
       const trend =
         sp.firstNum !== null && sp.lastNum !== null
           ? sp.lastNum > sp.firstNum
-            ? "แนวโน้ม HA 5 ปีปรับตัวเพิ่มขึ้น"
+            ? `แนวโน้ม HA ${years.length} ปีปรับตัวเพิ่มขึ้น`
             : sp.lastNum < sp.firstNum
-              ? "แนวโน้ม HA 5 ปีปรับตัวลดลง"
-              : "แนวโน้ม HA 5 ปีคงที่"
+              ? `แนวโน้ม HA ${years.length} ปีปรับตัวลดลง`
+              : `แนวโน้ม HA ${years.length} ปีคงที่`
           : "เชื่อมโยงข้อมูลแนวโน้ม HA สำเร็จ";
       insight = `ผลลัพธ์ KPI ล่าสุดอยู่ที่ ${latest.disp} (${statusWord(k)} เทียบเป้า ${target}) โดย${trend} (${sp.text})`;
     }
@@ -759,7 +826,7 @@ export function alignInsights(data: StrategyDashboardData): AlignInsights {
       explicit: true,
       domain: `เชื่อมโยงจากคอลัมน์ HA • ${k.groupShort || "KPI"}`,
       title: `${k.code}: ${k.name}`,
-      kpiLabel: `KPI ปี 2569 (${k.code} • เป้า ${target})`,
+      kpiLabel: `KPI ปี ${L} (${k.code} • เป้า ${target})`,
       kpiVal: `${latest.disp} (${statusWord(k)})`,
       haLabel,
       haVal,
@@ -793,7 +860,7 @@ function mismatchGroupsText(groups: GroupMismatch[]): string {
     .join("; ");
 }
 
-/** Threshold vs status check of the 2569 KPIs (latest quarter against the target direction). */
+/** Threshold vs status check of the latest year's KPIs (latest quarter against the target direction). */
 export function suspectStatusKpis(kpis: Kpi[]): string[] {
   const out: string[] = [];
   for (const k of kpis) {
@@ -822,52 +889,49 @@ export function dataQualityAudit(
   unmatchedLinks: string[],
 ): DataQualityRow[] {
   const rows: DataQualityRow[] = [];
-  const all69 = passStats(data.kpi2569);
-  const all68 = passStats(data.kpi2568);
+  const latest = kpiYearPair(data).latest;
+  const K = latest?.kpis ?? [];
+  const L = latest?.year ?? "";
 
-  // 1. KPI 2569 summary table vs per-row results
-  const m69 = summaryMismatch(data.summary69, data.kpi2569, data.strat69.length);
-  if (m69) {
-    const finding: RichText = [
-      `ตารางสรุปท้ายชีตระบุรวมผ่าน ${m69.sumPass}/${m69.sumTotal} ข้อ (`,
-      strong(`${pct2(m69.sumPct)}%`),
-      `) แต่เมื่อนับรายแถวจริงจากข้อมูล ${all69.total} ข้อ พบ `,
-      strong(`ผ่าน ${all69.pass} รายการ ไม่ผ่าน ${all69.fail} รายการ (${pct2(all69.pct)}%)`),
-    ];
-    if (m69.groups.length) finding.push(` — ${mismatchGroupsText(m69.groups)}`);
+  // 1–2. Summary table vs per-row results of every KPI year (latest first;
+  // older years are the cross-year baseline).
+  for (const ky of [...data.kpiYears].reverse()) {
+    const m = summaryMismatch(ky.summary, ky.kpis, ky.groups.length);
+    if (!m) continue;
+    const s = passStats(ky.kpis);
+    const isLatest = ky === latest;
+    const finding: RichText = isLatest
+      ? [
+          `ตารางสรุปท้ายชีตระบุรวมผ่าน ${m.sumPass}/${m.sumTotal} ข้อ (`,
+          strong(`${pct2(m.sumPct)}%`),
+          `) แต่เมื่อนับรายแถวจริงจากข้อมูล ${s.total} ข้อ พบ `,
+          strong(`ผ่าน ${s.pass} รายการ ไม่ผ่าน ${s.fail} รายการ (${pct2(s.pct)}%)`),
+        ]
+      : [
+          `ตารางสรุปท้ายชีตระบุรวมผ่าน ${m.sumPass}/${m.sumTotal} ข้อ (${pct2(m.sumPct)}%) แต่การนับสถานะรายข้อจริงพบ `,
+          strong(`ผ่าน ${s.pass} ข้อ ไม่ผ่าน ${s.fail} ข้อ`),
+        ];
+    if (m.groups.length) finding.push(` — ${mismatchGroupsText(m.groups)}`);
     rows.push({
-      source: "KPI ปี 2569",
+      source: `KPI ปี ${ky.year}`,
       finding,
-      recommendation: [
-        "ผูกสูตร ",
-        code("COUNTIFS"),
-        " อัตโนมัติในชีตสรุปผลแทนการพิมพ์ค่าคงที่ เพื่อลดความคลาดเคลื่อนในการรายงานผลระดับองค์กรและ HA หมวด I-2",
-      ],
+      recommendation: isLatest
+        ? [
+            "ผูกสูตร ",
+            code("COUNTIFS"),
+            " อัตโนมัติในชีตสรุปผลแทนการพิมพ์ค่าคงที่ เพื่อลดความคลาดเคลื่อนในการรายงานผลระดับองค์กรและ HA หมวด I-2",
+          ]
+        : [
+            "สอบทานสถานะสรุปผลรายข้อกับตารางสรุปท้ายปีให้ตรงกัน เพื่อให้ฐานเปรียบเทียบข้ามปี (Baseline) มีความแม่นยำ",
+          ],
     });
   }
 
-  // 2. KPI 2568 summary table vs per-row results
-  const m68 = summaryMismatch(data.summary68, data.kpi2568, data.goals68.length);
-  if (m68) {
-    const finding: RichText = [
-      `ตารางสรุปท้ายชีตระบุรวมผ่าน ${m68.sumPass}/${m68.sumTotal} ข้อ (${pct2(m68.sumPct)}%) แต่การนับสถานะรายข้อจริงพบ `,
-      strong(`ผ่าน ${all68.pass} ข้อ ไม่ผ่าน ${all68.fail} ข้อ`),
-    ];
-    if (m68.groups.length) finding.push(` — ${mismatchGroupsText(m68.groups)}`);
-    rows.push({
-      source: "KPI ปี 2568",
-      finding,
-      recommendation: [
-        "สอบทานสถานะสรุปผลรายข้อกับตารางสรุปท้ายปีให้ตรงกัน เพื่อให้ฐานเปรียบเทียบข้ามปี (Baseline) มีความแม่นยำ",
-      ],
-    });
-  }
-
-  // 3. Threshold vs status consistency (2569)
-  const suspects = suspectStatusKpis(data.kpi2569);
+  // 3. Threshold vs status consistency (latest year)
+  const suspects = suspectStatusKpis(K);
   if (suspects.length) {
     rows.push({
-      source: "เกณฑ์ตัดสิน KPI (ปี 69)",
+      source: `เกณฑ์ตัดสิน KPI (ปี ${shortYear(L)})`,
       finding: [
         "ตรวจพบตัวชี้วัดที่ค่าไตรมาสล่าสุดอาจขัดแย้งกับทิศทางเป้าหมาย: ",
         strong(suspects.join(", ")),
@@ -879,16 +943,16 @@ export function dataQualityAudit(
   }
 
   // 4. KPI vs HA (telemedicine)
-  const kTele = findKpi(data.kpi2569, ["telemedicine"], "K30");
+  const kTele = findKpi(K, ["telemedicine"], "K30");
   const haTele = findHa(data.haItems, ["telemedicine"], "III-4.3");
   if (kTele && haTele) {
     const kt = parseNum(latestKpiEntry(kTele).raw);
-    const ht = parseNum(haTele.years[4]);
+    const ht = parseNum(haCell(haTele, L));
     if (kt !== null && ht !== null && kt !== ht) {
       rows.push({
         source: "KPI vs HA (Telemedicine)",
         finding: [
-          `จำนวนบริการ Telemedicine ปี 2569 ในชีต KPI (${kTele.code}) ระบุ `,
+          `จำนวนบริการ Telemedicine ปี ${L} ในชีต KPI (${kTele.code}) ระบุ `,
           strong(`${thInt.format(kt)} ครั้ง`),
           ` ขณะที่ไฟล์ HA (${haTele.secName.split(" ")[0]}) ระบุ `,
           strong(`${thInt.format(ht)} ครั้ง`),
@@ -921,7 +985,7 @@ export function dataQualityAudit(
   }
 
   // 6. Decimal vs percent targets
-  const decimal = data.kpi2569.filter((k) => {
+  const decimal = K.filter((k) => {
     const n = Number(k.target);
     const v = parseNum(latestKpiEntry(k).raw);
     return !Number.isNaN(n) && n > 0 && n < 1 && !String(k.target).includes("%") && v !== null && v > 1.5;
@@ -931,7 +995,7 @@ export function dataQualityAudit(
     const finding: RichText = ["พบการบันทึกค่าเป้าหมายแบบทศนิยม (เช่น "];
     samples.forEach((s, i) => finding.push(...(i ? [", ", code(s)] : [code(s)])));
     finding.push(
-      ") ผสมกับรูปแบบร้อยละ ใน KPI ปี 2569 จำนวน ",
+      `) ผสมกับรูปแบบร้อยละ ใน KPI ปี ${L} จำนวน `,
       strong(`${decimal.length} รายการ`),
       ` (เช่น ${decimal
         .slice(0, 4)

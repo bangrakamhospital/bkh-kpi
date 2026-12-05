@@ -19,7 +19,7 @@ export {
   readUploadedFiles,
 } from "./read";
 export type { UploadedFile } from "./read";
-export { parseSheets } from "./parse";
+export { formatYears, parseSheets } from "./parse";
 export { applyImport, previewImport } from "./apply";
 
 /**

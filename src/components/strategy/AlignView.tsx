@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { CheckCircle2 } from "lucide-react";
 import type { StrategyDashboardData } from "@/lib/kpi/strategy-types";
+import { kpiYearPair } from "@/lib/kpi/strategy-format";
 import { Card, Pill, RichText } from "@/components/strategy/ui";
 import { alignInsights, dataQualityAudit } from "./strategy-insights";
 
@@ -15,6 +16,7 @@ import { alignInsights, dataQualityAudit } from "./strategy-insights";
 export function AlignView({ data }: { data: StrategyDashboardData }) {
   const { cards, explicitCount, unmatchedLinks } = useMemo(() => alignInsights(data), [data]);
   const audit = useMemo(() => dataQualityAudit(data, unmatchedLinks), [data, unmatchedLinks]);
+  const latestYear = kpiYearPair(data).latest?.year;
 
   return (
     <div className="flex flex-col gap-4">
@@ -33,7 +35,11 @@ export function AlignView({ data }: { data: StrategyDashboardData }) {
       {cards.length === 0 ? (
         <Card
           title="ยังไม่พบตัวชี้วัดที่จับคู่ได้"
-          subtitle="ไม่พบ KPI ปี 2569 ที่ตรงกับประเด็นยุทธศาสตร์หลัก หรือคอลัมน์ รหัส HA ในข้อมูลชุดนี้"
+          subtitle={
+            latestYear
+              ? `ไม่พบ KPI ปี ${latestYear} ที่ตรงกับประเด็นยุทธศาสตร์หลัก หรือคอลัมน์ รหัส HA ในข้อมูลชุดนี้`
+              : "ยังไม่มีข้อมูล KPI ยุทธศาสตร์ในระบบ (ผู้ดูแลระบบนำเข้าไฟล์ผลงาน KPI ได้จากปุ่มนำเข้าไฟล์ด้านบน)"
+          }
         />
       ) : (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">

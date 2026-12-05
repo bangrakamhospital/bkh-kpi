@@ -29,12 +29,14 @@ async function StrategyContent() {
 async function StrategyHeaderSlot() {
   if (!(await hasApprovedSession())) return null;
   const data = await getStrategyDashboard();
+  // Latest KPI fiscal year (kpiYears is ascending); null when none is loaded.
+  const latest = data.kpiYears.at(-1) ?? null;
   return (
     <StrategyHeaderActions
       summary={{
-        latestYear: "2569",
-        strategyCount: data.strat69.length,
-        kpiCount: data.kpi2569.length,
+        latestYear: latest?.year ?? null,
+        strategyCount: latest?.groups.length ?? 0,
+        kpiCount: latest?.kpis.length ?? 0,
         haCount: data.haItems.length,
         source: data.source,
       }}
@@ -68,19 +70,20 @@ export default function StrategyPage(props: PageProps<"/strategy">) {
               ตัวชี้วัดยุทธศาสตร์และมาตรฐาน HA
             </h1>
             <p className="text-xs text-brand-100">
-              KPI ยุทธศาสตร์ ปี 2568–2569 และเครื่องชี้วัดคุณภาพ HA Part I–IV ปี 2565–2569
+              KPI ยุทธศาสตร์รายไตรมาส และเครื่องชี้วัดคุณภาพ HA Part I–IV รายปี
             </p>
           </div>
           {/* Client-side (Auth.js useSession): keeps the page a Partial Prerender. */}
           <HeaderAuth />
         </div>
+        <div className="mx-auto mt-4 w-full max-w-6xl px-4 sm:px-6">
+          <KpiTabs />
+        </div>
+        {/* Below the site tabs: these actions belong to this page only. */}
         <div className="mx-auto mt-3 w-full max-w-6xl px-4 sm:px-6">
           <Suspense fallback={<HeaderSlotFallback />}>
             <StrategyHeaderSlot />
           </Suspense>
-        </div>
-        <div className="mx-auto mt-4 w-full max-w-6xl px-4 sm:px-6">
-          <KpiTabs />
         </div>
       </header>
       <main className="mx-auto -mt-8 w-full max-w-6xl flex-1 px-4 pb-8 sm:px-6">

@@ -2,6 +2,7 @@
 
 import { useId, useState, type KeyboardEvent } from "react";
 import type { StrategyDashboardData } from "@/lib/kpi/strategy-types";
+import { visibleHaYears } from "@/lib/kpi/strategy-format";
 import { AlignView } from "./AlignView";
 import { ExecutiveView } from "./ExecutiveView";
 import { HaView } from "./HaView";
@@ -13,7 +14,7 @@ const TAB_KEYS: TabKey[] = ["exec", "kpi", "ha", "align"];
 const TAB_LABELS: Record<TabKey, string> = {
   exec: "ภาพรวมผู้บริหาร (Executive)",
   kpi: "KPI ยุทธศาสตร์ รพ.",
-  ha: "มาตรฐาน HA 5 ปี (Part I–IV)",
+  ha: "มาตรฐาน HA (Part I–IV)",
   align: "เชื่อมโยงยุทธศาสตร์ & HA",
 };
 
@@ -32,8 +33,15 @@ export function StrategyDashboard({ data }: { data: StrategyDashboardData }) {
     ha: data.haItems.length,
   };
 
+  const haYearCount = visibleHaYears(data).length;
+  const tabLabels: Record<TabKey, string> = {
+    ...TAB_LABELS,
+    ha: haYearCount ? `มาตรฐาน HA ${haYearCount} ปี (Part I–IV)` : "มาตรฐาน HA (Part I–IV)",
+  };
+
   function selectStrategy(groupIdx: number) {
-    setKpiFilters((f) => ({ ...f, year: "2569", group: String(groupIdx), owner: "all" }));
+    // Executive cards show the latest KPI year ("" resolves to it).
+    setKpiFilters((f) => ({ ...f, year: "", group: String(groupIdx), owner: "all" }));
     setTab("kpi");
   }
 
@@ -72,7 +80,7 @@ export function StrategyDashboard({ data }: { data: StrategyDashboardData }) {
                   : "text-zinc-700 hover:bg-brand-50 dark:text-zinc-300 dark:hover:bg-brand-900/40"
               }`}
             >
-              {TAB_LABELS[key]}
+              {tabLabels[key]}
               {counts[key] !== undefined && (
                 <span
                   className={`rounded-full px-1.5 text-xs font-semibold tabular-nums ${
