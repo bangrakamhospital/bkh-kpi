@@ -38,7 +38,10 @@ import type { StrategyDashboardData } from "@/lib/kpi/strategy-types";
  * Commit re-parses the uploaded files on the server (a client-sent
  * dataset is never accepted), stores a new active version, expires the
  * /strategy cache tag and writes an audit record (file names only).
- * File contents are never logged or stored. `private, no-store`.
+ * Commit also keeps the original uploaded files (erp.strategy_file, in the
+ * same transaction as the version; admin download via
+ * /api/kpi/strategy/files/{id}). File contents are never logged.
+ * `private, no-store`.
  */
 
 const ROUTE = "api/kpi/strategy/import";
@@ -156,9 +159,11 @@ export async function POST(request: Request): Promise<Response> {
   const fileNames = uploads.map((u) => u.name);
   let version: StrategyVersionInfo;
   try {
+    // The exact bytes that were parsed are kept with the version (same transaction).
     version = await insertVersion({
       data: next,
       fileNames,
+      files: uploads,
       note: buildImportNote(preview),
       kind: "import",
       createdBy: gate.admin.name || gate.admin.username,

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   CheckCircle2,
+  Download,
   FileSpreadsheet,
   History,
   Loader2,
@@ -74,6 +75,12 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
 
 type Phase = "idle" | "previewing" | "previewed" | "committing" | "done";
 
+function versionKindLabel(v: StrategyVersionInfo): string {
+  if (v.kind === "restore") return `คืนค่าจากชุด #${v.restoredFrom ?? "-"}`;
+  if (v.kind === "baseline") return "ข้อมูลตั้งต้น";
+  return "นำเข้า";
+}
+
 function issueLocation(i: ImportIssue): string {
   return [i.fileName, i.sheetName, i.row ? `แถว ${i.row}` : ""].filter(Boolean).join(" › ");
 }
@@ -100,8 +107,10 @@ function ImportDialogBody() {
   const [versionsLoading, setVersionsLoading] = useState(true);
   const [confirmRestoreId, setConfirmRestoreId] = useState<number | null>(null);
   const [restoringId, setRestoringId] = useState<number | null>(null);
+  const [confirmBaseline, setConfirmBaseline] = useState(false);
+  const [restoringBaseline, setRestoringBaseline] = useState(false);
 
-  const busy = phase === "previewing" || phase === "committing" || restoringId !== null;
+  const busy = phase === "previewing" || phase === "committing" || restoringId !== null || restoringBaseline;
 
   // Abort an in-flight request when the dialog closes.
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -271,6 +280,33 @@ function ImportDialogBody() {
     }
   }
 
+  async function runRestoreBaseline() {
+    setRestoringBaseline(true);
+    setError(null);
+    setStatus("กำลังเปลี่ยนไปใช้ข้อมูลตั้งต้น…");
+    try {
+      const res = await strategyApi<{ version: StrategyVersionInfo }>(
+        "/api/kpi/strategy/versions/baseline",
+        { method: "POST", json: {}, signal: newSignal() },
+      );
+      setConfirmBaseline(false);
+      setRestoringBaseline(false);
+      if (res.ok) {
+        setStatus("เปลี่ยนไปใช้ข้อมูลตั้งต้นเรียบร้อยแล้ว แดชบอร์ดแสดงข้อมูลตั้งต้นแล้ว");
+        router.refresh();
+        loadVersions();
+      } else {
+        if (res.status === 401) markLoggedOut();
+        setError(res.error);
+        setStatus("");
+      }
+    } catch {
+      // aborted
+    }
+  }
+
+  const activeIsBaseline =
+    source?.kind === "static" || versions?.find((v) => v.active)?.kind === "baseline";
   const canCommit = phase === "previewed" && preview?.canCommit === true && files.length > 0;
 
   return (
@@ -450,6 +486,49 @@ function ImportDialogBody() {
                 : "ขณะนี้แดชบอร์ดใช้ข้อมูลตั้งต้น (ไฟล์ต้นฉบับที่ตรวจสอบแล้ว)"}
               {versions && versions.length > 0 && " — เลือก “ใช้ข้อมูลชุดนี้” เพื่อย้อนกลับไปใช้ข้อมูลชุดก่อนหน้า"}
             </p>
+            {versions && versions.length > 0 && !activeIsBaseline && (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {confirmBaseline ? (
+                  <>
+                    <span className="min-w-0 flex-1 text-xs font-medium text-amber-800 dark:text-amber-200">
+                      ยืนยันคืนค่าข้อมูลตั้งต้น? ทุกคนที่เปิดแดชบอร์ดจะเห็นข้อมูลตั้งต้น (ไฟล์ต้นฉบับที่ตรวจสอบแล้ว)
+                      และยังย้อนกลับไปใช้ข้อมูลชุดอื่นได้จากประวัติการนำเข้า
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void runRestoreBaseline()}
+                      className={`${primaryButtonClass} ${disabledClass}`}
+                    >
+                      {restoringBaseline ? (
+                        <Loader2 aria-hidden="true" className={`${iconCls} animate-spin`} />
+                      ) : (
+                        <RotateCcw aria-hidden="true" className={iconCls} />
+                      )}
+                      ยืนยัน
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setConfirmBaseline(false)}
+                      className={`${buttonClass} ${disabledClass}`}
+                    >
+                      ยกเลิก
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setConfirmBaseline(true)}
+                    className={`${buttonClass} ${disabledClass}`}
+                  >
+                    <RotateCcw aria-hidden="true" className={iconCls} />
+                    คืนค่าข้อมูลตั้งต้น
+                  </button>
+                )}
+              </div>
+            )}
             {versions && versions.length === 0 ? (
               <p className={mutedClass}>ยังไม่มีการนำเข้าข้อมูล</p>
             ) : (
@@ -465,7 +544,7 @@ function ImportDialogBody() {
                   >
                     <div className="flex flex-wrap items-center gap-2">
                       <CodeChip>ชุดที่ {v.id}</CodeChip>
-                      <Pill>{v.kind === "restore" ? `คืนค่าจากชุดที่ ${v.restoredFrom ?? "-"}` : "นำเข้าไฟล์"}</Pill>
+                      <Pill>{versionKindLabel(v)}</Pill>
                       {v.active && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                           <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5" />
@@ -477,8 +556,29 @@ function ImportDialogBody() {
                       </span>
                     </div>
                     {v.note && <p className="mt-1 text-xs">{v.note}</p>}
-                    {v.fileNames.length > 0 && (
-                      <p className={`mt-0.5 ${mutedClass} break-all`}>ไฟล์: {v.fileNames.join(", ")}</p>
+                    {v.files.length > 0 ? (
+                      <ul aria-label={`ไฟล์ต้นฉบับของชุดที่ ${v.id}`} className="mt-1 space-y-0.5">
+                        {v.files.map((f) => (
+                          <li key={f.id} className="flex items-center gap-1.5 text-xs">
+                            <Download aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-brand-700 dark:text-brand-300" />
+                            <a
+                              href={`/api/kpi/strategy/files/${f.id}`}
+                              download
+                              title={`ดาวน์โหลด ${f.name}`}
+                              className="min-w-0 break-all text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:text-brand-300"
+                            >
+                              {f.name}
+                            </a>
+                            <span className={`${mutedClass} shrink-0 tabular-nums`}>({formatFileSize(f.size)})</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      v.fileNames.length > 0 && (
+                        <p className={`mt-0.5 ${mutedClass} break-all`}>
+                          ไฟล์: {v.fileNames.join(", ")} (ไม่ได้เก็บไฟล์ต้นฉบับ)
+                        </p>
+                      )
                     )}
                     {!v.active && (
                       <div className="mt-2 flex flex-wrap items-center justify-end gap-2">

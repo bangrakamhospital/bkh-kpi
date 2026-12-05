@@ -121,11 +121,29 @@ export interface StrategyVersionInfo {
   fileNames: string[];
   /** Short Thai summary, e.g. "KPI ปี 2570 (40 ข้อ), HA Part I–IV ปี 2566–2570 (388 รายการ)". */
   note: string;
-  /** "import" | "restore" */
-  kind: "import" | "restore";
+  /**
+   * "import" = uploaded files; "restore" = copy of an older version;
+   * "baseline" = back to the original verified dataset (static file).
+   */
+  kind: "import" | "restore" | "baseline";
   /** Version this one restored, for kind = "restore". */
   restoredFrom?: number;
   active: boolean;
+  /**
+   * Original uploaded files kept for this version (kind "import"), or for
+   * the version it restored (kind "restore"). Empty for "baseline" and for
+   * versions saved before files were kept. Download: GET
+   * /api/kpi/strategy/files/{id} (admin only — files may contain staff names).
+   */
+  files: StrategyStoredFile[];
+}
+
+/** One original uploaded file kept in the database. */
+export interface StrategyStoredFile {
+  id: number;
+  name: string;
+  /** Bytes. */
+  size: number;
 }
 
 /** Where the dataset on the page came from. */

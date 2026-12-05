@@ -37,6 +37,10 @@ export const AUDIT_ACTIONS = [
   // strategy & HA dataset (/strategy) imports
   "strategy_import",
   "strategy_restore",
+  "strategy_baseline",
+  "strategy_file_download",
+  // aggregate reports (no patient data)
+  "strategy_export",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -65,6 +69,9 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   access_code_revoke: "ยกเลิกลิงก์ผู้ตรวจภายนอก",
   strategy_import: "นำเข้าข้อมูลยุทธศาสตร์ & HA",
   strategy_restore: "กู้คืนข้อมูลยุทธศาสตร์ & HA",
+  strategy_baseline: "คืนค่าข้อมูลตั้งต้นยุทธศาสตร์ & HA",
+  strategy_file_download: "ดาวน์โหลดไฟล์ต้นฉบับยุทธศาสตร์ & HA",
+  strategy_export: "ส่งออก Excel ยุทธศาสตร์ & HA",
 };
 
 export const AUDIT_ACTION_GROUPS = [
@@ -100,8 +107,11 @@ export const AUDIT_ACTION_GROUPS = [
       "access_code_revoke",
       "strategy_import",
       "strategy_restore",
+      "strategy_baseline",
+      "strategy_file_download",
     ],
   },
+  { key: "report", label: "การส่งออกรายงานสรุป", actions: ["strategy_export"] },
 ] as const satisfies readonly {
   key: string;
   label: string;

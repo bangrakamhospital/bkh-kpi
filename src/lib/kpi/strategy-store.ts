@@ -1,23 +1,36 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
+import type { QueryResultRow } from "pg";
+
 import { erpQuery, withErpTransaction, type Queryable } from "@/lib/erp/db";
-import type { StrategyVersionInfo } from "@/lib/kpi/strategy-import-types";
+import { loadStaticStrategy } from "@/lib/kpi/sources/strategy-static";
+import type {
+  StrategyStoredFile,
+  StrategyVersionInfo,
+} from "@/lib/kpi/strategy-import-types";
 import { normalizeStrategyData } from "@/lib/kpi/strategy-normalize";
 import type { StrategyDashboardData } from "@/lib/kpi/strategy-types";
 
 /**
  * Versions of the strategy & HA dataset (/strategy) in PostgreSQL
- * (table erp.strategy_dataset, migration 003). Every import / restore is
- * a new row; exactly one row (or none) is active and shown on the page.
- * History is never rewritten: only `active` is ever updated, rows are
- * never deleted (enforced by grants + trigger).
+ * (table erp.strategy_dataset, migrations 003 + 004). Every import /
+ * restore / baseline is a new row; exactly one row (or none) is active and
+ * shown on the page. History is never rewritten: only `active` is ever
+ * updated, rows are never deleted (enforced by grants + trigger).
  *
  * `data` is StrategyDashboardData WITHOUT `source` (the page fills
- * `source` from the row). Aggregates only; file contents are never
- * stored, only the uploaded file names. Rows are always read through
+ * `source` from the row). Aggregates only. Rows are always read through
  * normalizeStrategyData(): rows written before fiscal years came from the
- * data (PR #40 shape: kpi2569 / kpi2568 / HA years as a 5-tuple) are
- * converted on read; new rows and restored copies use the current shape.
+ * data (PR #40 shape) are converted on read.
+ *
+ * Original uploaded files (erp.strategy_file, migration 004) are stored
+ * with their import version, in the same transaction. A restore does not
+ * copy them: its `files` are those of the import it (transitively)
+ * restored. Lists never read file contents; getStoredFile() does (admin
+ * download only — files may contain staff names). File contents are never
+ * logged.
  *
  * Errors: ErpConfigError (not configured) / ErpDbError (SQLSTATE only).
  */
@@ -30,11 +43,19 @@ export interface ActiveStrategyVersion {
   data: StoredStrategyData;
 }
 
+/** One uploaded file to keep with an import version (the exact bytes that were parsed). */
+export interface StrategyFileInput {
+  name: string;
+  bytes: Uint8Array;
+}
+
 export interface InsertVersionInput {
   data: StrategyDashboardData | StoredStrategyData;
   fileNames: string[];
+  /** Original files (kind "import" only; ignored otherwise). */
+  files?: StrategyFileInput[];
   note: string;
-  kind: "import" | "restore";
+  kind: StrategyVersionInfo["kind"];
   restoredFrom?: number | null;
   createdBy: string;
   /**
@@ -46,16 +67,29 @@ export interface InsertVersionInput {
   expectedActiveId?: number | null;
 }
 
+/** A stored original file with its bytes (download). */
+export interface StoredStrategyFile extends StrategyStoredFile {
+  datasetId: number;
+  content: Buffer;
+}
+
 /** The active version changed between preview/merge and commit. */
 export class StrategyVersionConflictError extends Error {
   override name = "StrategyVersionConflictError";
 }
 
 export const MAX_LIST_VERSIONS = 50;
+/** Same limit as the importer (MAX_FILE_BYTES) and the 004 CHECK. */
+export const MAX_STORED_FILE_BYTES = 5 * 1024 * 1024;
+export const BASELINE_NOTE = "คืนค่าข้อมูลตั้งต้น (ไฟล์ต้นฉบับที่ตรวจสอบแล้ว)";
+const MAX_STORED_FILES = 20;
 const MAX_NOTE = 500;
 const MAX_CREATED_BY = 200;
 const MAX_FILE_NAMES = 20;
 const MAX_FILE_NAME = 255;
+// A restore chain longer than this is not followed (never happens: each
+// restore points at an older row).
+const MAX_RESTORE_DEPTH = 100;
 // pg_advisory_xact_lock key: serialises "switch the active version" so two
 // concurrent imports cannot both try to become active.
 const ACTIVE_LOCK_KEY = 72_517_003;
@@ -71,18 +105,30 @@ interface VersionRow {
   active: boolean;
 }
 
+interface FileRow {
+  version_id: number;
+  id: number;
+  file_name: string;
+  size: number;
+}
+
 const VERSION_COLUMNS =
   "id, created_at, created_by, file_names, note, kind, restored_from, active";
 
-function toInfo(row: VersionRow): StrategyVersionInfo {
+function kindOf(kind: string): StrategyVersionInfo["kind"] {
+  return kind === "restore" || kind === "baseline" ? kind : "import";
+}
+
+function toInfo(row: VersionRow, files: StrategyStoredFile[] = []): StrategyVersionInfo {
   const info: StrategyVersionInfo = {
     id: row.id,
     createdAt: row.created_at,
     createdBy: row.created_by,
     fileNames: row.file_names ?? [],
     note: row.note,
-    kind: row.kind === "restore" ? "restore" : "import",
+    kind: kindOf(row.kind),
     active: row.active,
+    files,
   };
   if (row.restored_from !== null) info.restoredFrom = row.restored_from;
   return info;
@@ -105,6 +151,56 @@ function stripSource(
   return rest;
 }
 
+/**
+ * Files per version id (id, name, size — never the contents): the files
+ * of the version itself (import) or of the import it restored, following
+ * restored_from through restores of restores. Baselines have none.
+ */
+async function filesOfVersions(
+  db: Queryable,
+  ids: number[],
+): Promise<Map<number, StrategyStoredFile[]>> {
+  const out = new Map<number, StrategyStoredFile[]>();
+  if (ids.length === 0) return out;
+  const rows = await db.query<FileRow>(
+    `WITH RECURSIVE chain AS (
+       SELECT d.id AS version_id, d.id AS dataset_id, d.kind, d.restored_from, 0 AS depth
+         FROM strategy_dataset d
+        WHERE d.id = ANY($1::bigint[])
+       UNION ALL
+       SELECT c.version_id, d.id, d.kind, d.restored_from, c.depth + 1
+         FROM chain c
+         JOIN strategy_dataset d ON d.id = c.restored_from
+        WHERE c.kind = 'restore' AND c.depth < $2
+     )
+     SELECT c.version_id, f.id, f.file_name, f.size
+       FROM chain c
+       JOIN strategy_file f ON f.dataset_id = c.dataset_id
+      WHERE c.kind = 'import'
+      ORDER BY c.version_id, f.id`,
+    [ids, MAX_RESTORE_DEPTH],
+  );
+  for (const r of rows) {
+    const list = out.get(r.version_id) ?? [];
+    list.push({ id: r.id, name: r.file_name, size: r.size });
+    out.set(r.version_id, list);
+  }
+  return out;
+}
+
+async function withFiles(db: Queryable, rows: VersionRow[]): Promise<StrategyVersionInfo[]> {
+  const files = await filesOfVersions(
+    db,
+    rows.map((r) => r.id),
+  );
+  return rows.map((r) => toInfo(r, files.get(r.id) ?? []));
+}
+
+const pool: Queryable = {
+  query: <R extends QueryResultRow>(sql: string, params?: Parameters<typeof erpQuery>[1]) =>
+    erpQuery<R>(sql, params),
+};
+
 /** The active version with its dataset, or null when none is active / the row is unusable. */
 export async function getActiveVersion(): Promise<ActiveStrategyVersion | null> {
   const rows = await erpQuery<VersionRow & { data: unknown }>(
@@ -117,10 +213,11 @@ export async function getActiveVersion(): Promise<ActiveStrategyVersion | null> 
     console.error(`[strategy-store] active version ${row.id} has an invalid dataset shape`);
     return null;
   }
-  return { info: toInfo(row), data };
+  const [info] = await withFiles(pool, [row]);
+  return { info, data };
 }
 
-/** Newest first, at most `limit` (<= 50) versions, without the datasets. */
+/** Newest first, at most `limit` (<= 50) versions, without the datasets / file contents. */
 export async function listVersions(limit = MAX_LIST_VERSIONS): Promise<StrategyVersionInfo[]> {
   const n = Math.min(Math.max(1, Math.trunc(limit) || MAX_LIST_VERSIONS), MAX_LIST_VERSIONS);
   const rows = await erpQuery<VersionRow>(
@@ -129,7 +226,46 @@ export async function listVersions(limit = MAX_LIST_VERSIONS): Promise<StrategyV
       LIMIT $1`,
     [n],
   );
-  return rows.map(toInfo);
+  return withFiles(pool, rows);
+}
+
+/** Validated files to store: non-empty, <= 5 MB each, at most MAX_STORED_FILES. */
+function cleanFiles(files: StrategyFileInput[] | undefined): StrategyFileInput[] {
+  if (!files) return [];
+  if (files.length > MAX_STORED_FILES) throw new RangeError("too many strategy files");
+  return files.map((f) => {
+    const size = f.bytes.byteLength;
+    if (size === 0 || size > MAX_STORED_FILE_BYTES) throw new RangeError("strategy file size out of range");
+    return { name: cleanText(f.name, MAX_FILE_NAME) || "ไม่ระบุชื่อ", bytes: f.bytes };
+  });
+}
+
+async function insertFiles(
+  tx: Queryable,
+  datasetId: number,
+  files: StrategyFileInput[],
+): Promise<StrategyStoredFile[]> {
+  const stored: StrategyStoredFile[] = [];
+  for (const f of files) {
+    const buf = Buffer.from(f.bytes.buffer, f.bytes.byteOffset, f.bytes.byteLength);
+    // bytea via base64 text: SqlParam carries no binary values.
+    const rows = await tx.query<{ id: number; file_name: string; size: number }>(
+      `INSERT INTO strategy_file (dataset_id, file_name, size, sha256, content)
+       VALUES ($1, $2, $3, $4, decode($5, 'base64'))
+       RETURNING id, file_name, size`,
+      [
+        datasetId,
+        f.name,
+        buf.byteLength,
+        createHash("sha256").update(buf).digest("hex"),
+        buf.toString("base64"),
+      ],
+    );
+    const row = rows[0];
+    if (!row) throw new Error("strategy_file insert returned no row");
+    stored.push({ id: row.id, name: row.file_name, size: row.size });
+  }
+  return stored;
 }
 
 async function insertActive(tx: Queryable, input: InsertVersionInput): Promise<StrategyVersionInfo> {
@@ -140,6 +276,7 @@ async function insertActive(tx: Queryable, input: InsertVersionInput): Promise<S
   const createdBy = cleanText(input.createdBy, MAX_CREATED_BY) || "ไม่ระบุ";
   const note = cleanText(input.note, MAX_NOTE);
   const restoredFrom = input.kind === "restore" ? (input.restoredFrom ?? null) : null;
+  const files = input.kind === "import" ? cleanFiles(input.files) : [];
 
   await tx.query("SELECT pg_advisory_xact_lock($1)", [ACTIVE_LOCK_KEY]);
   if (input.expectedActiveId !== undefined) {
@@ -166,12 +303,15 @@ async function insertActive(tx: Queryable, input: InsertVersionInput): Promise<S
   );
   const row = rows[0];
   if (!row) throw new Error("strategy_dataset insert returned no row");
-  return toInfo(row);
+  if (input.kind === "import") return toInfo(row, await insertFiles(tx, row.id, files));
+  const [info] = await withFiles(tx, [row]);
+  return info;
 }
 
 /**
- * Insert a version and make it the only active one, in ONE transaction
- * (a failure leaves the previous active version untouched).
+ * Insert a version, its original files (kind "import") and make it the
+ * only active one, in ONE transaction (a failure leaves the previous
+ * active version untouched and stores no file).
  */
 export async function insertVersion(input: InsertVersionInput): Promise<StrategyVersionInfo> {
   return withErpTransaction((tx) => insertActive(tx, input));
@@ -179,7 +319,8 @@ export async function insertVersion(input: InsertVersionInput): Promise<Strategy
 
 /**
  * Restore = insert a COPY of version `id` (kind "restore", restored_from
- * = id) and make it active. Returns null when `id` does not exist.
+ * = id) and make it active. Files are not copied (`files` = those of the
+ * import behind `id`). Returns null when `id` does not exist.
  */
 export async function restoreVersion(
   id: number,
@@ -207,4 +348,39 @@ export async function restoreVersion(
       createdBy,
     });
   });
+}
+
+/**
+ * Back to the verified static dataset: insert a NEW version (kind
+ * "baseline", no files) with loadStaticStrategy() and make it active.
+ */
+export async function restoreBaseline(createdBy: string): Promise<StrategyVersionInfo> {
+  return insertVersion({
+    data: loadStaticStrategy(),
+    fileNames: [],
+    note: BASELINE_NOTE,
+    kind: "baseline",
+    createdBy,
+  });
+}
+
+/** One stored original file WITH its bytes, or null when `id` does not exist. */
+export async function getStoredFile(id: number): Promise<StoredStrategyFile | null> {
+  if (!Number.isSafeInteger(id) || id <= 0) return null;
+  const rows = await erpQuery<{
+    id: number;
+    dataset_id: number;
+    file_name: string;
+    size: number;
+    content: Uint8Array;
+  }>(
+    "SELECT id, dataset_id, file_name, size, content FROM strategy_file WHERE id = $1",
+    [id],
+  );
+  const row = rows[0];
+  if (!row) return null;
+  const content = Buffer.isBuffer(row.content)
+    ? row.content
+    : Buffer.from(row.content.buffer, row.content.byteOffset, row.content.byteLength);
+  return { id: row.id, datasetId: row.dataset_id, name: row.file_name, size: row.size, content };
 }

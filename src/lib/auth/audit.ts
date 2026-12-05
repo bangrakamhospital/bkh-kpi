@@ -236,10 +236,11 @@ export function auditLogAccess(entry: {
 
 /**
  * Admin imported / restored a version of the strategy & HA dataset
- * (/strategy). File NAMES only, never file contents.
+ * (/strategy), or went back to the verified static dataset (baseline).
+ * File NAMES only, never file contents.
  */
 export function auditStrategyDataset(entry: {
-  action: "strategy_import" | "strategy_restore";
+  action: "strategy_import" | "strategy_restore" | "strategy_baseline";
   actor: string;
   actorName?: string;
   versionId: number;
@@ -252,12 +253,55 @@ export function auditStrategyDataset(entry: {
   console.info(
     `[audit] ${new Date().toISOString()} action=${entry.action} user=${logSafe(entry.actor) || "-"} version=${entry.versionId}${entry.restoredFrom !== undefined ? ` from=${entry.restoredFrom}` : ""} files=${entry.fileNames.length} ip=${logSafe(entry.meta.ip)}`,
   );
+  let detail: string;
+  if (entry.action === "strategy_baseline") {
+    detail = "คืนค่าข้อมูลตั้งต้น (ไฟล์ต้นฉบับที่ตรวจสอบแล้ว)";
+  } else if (entry.restoredFrom !== undefined) {
+    detail = `กู้คืนจากเวอร์ชัน #${entry.restoredFrom}${files ? ` (${files})` : ""}`;
+  } else {
+    detail = `ไฟล์ ${files || "-"}`;
+  }
   persist(entry.action, entry.actor, entry.meta, {
     actorName: entry.actorName,
     target: `strategy-version:${entry.versionId}`,
-    detail:
-      entry.restoredFrom !== undefined
-        ? `กู้คืนจากเวอร์ชัน #${entry.restoredFrom}${files ? ` (${files})` : ""}`
-        : `ไฟล์ ${files || "-"}`,
+    detail,
+  });
+}
+
+/** Admin downloaded an original uploaded strategy file (name only, never its contents). */
+export function auditStrategyFileDownload(entry: {
+  actor: string;
+  actorName?: string;
+  fileId: number;
+  fileName: string;
+  /** Import version the file belongs to. */
+  versionId: number;
+  meta: RequestMeta;
+}) {
+  console.info(
+    `[audit] ${new Date().toISOString()} action=strategy_file_download user=${logSafe(entry.actor) || "-"} file=${entry.fileId} version=${entry.versionId} ip=${logSafe(entry.meta.ip)}`,
+  );
+  persist("strategy_file_download", entry.actor, entry.meta, {
+    actorName: entry.actorName,
+    target: `strategy-file:${entry.fileId}`,
+    detail: `ไฟล์ ${entry.fileName.slice(0, 120)} (เวอร์ชัน #${entry.versionId})`,
+  });
+}
+
+/** Logged-in user exported the current strategy & HA dataset to Excel (aggregates only). */
+export function auditStrategyExport(entry: {
+  actor: string;
+  actorName?: string;
+  /** Active version exported; null = the static dataset (no version). */
+  versionId: number | null;
+  meta: RequestMeta;
+}) {
+  console.info(
+    `[audit] ${new Date().toISOString()} action=strategy_export user=${logSafe(entry.actor) || "-"} version=${entry.versionId ?? "static"} ip=${logSafe(entry.meta.ip)}`,
+  );
+  persist("strategy_export", entry.actor, entry.meta, {
+    actorName: entry.actorName,
+    target: entry.versionId !== null ? `strategy-version:${entry.versionId}` : "strategy-static",
+    detail: "ส่งออก Excel ข้อมูลชุดปัจจุบัน",
   });
 }
