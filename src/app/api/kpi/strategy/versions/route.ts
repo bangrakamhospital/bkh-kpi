@@ -10,7 +10,8 @@ import { listVersions } from "@/lib/kpi/strategy-store";
 
 /**
  * GET /api/kpi/strategy/versions   (admin only)
- * -> 200 { versions: StrategyVersionInfo[] (newest first, <= 50, no datasets),
+ * -> 200 { versions: StrategyVersionInfo[] (newest first, <= 50, no datasets;
+ *          `files` = id / name / size of the original files, no contents),
  *          source: StrategySourceInfo (what /strategy shows) }
  *    401/403/429 gate, 503 ERP database not configured / down.
  * `private, no-store`; per request (the gate calls connection()).

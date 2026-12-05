@@ -14,9 +14,9 @@ import type {
 import { StrategyVersionConflictError } from "@/lib/kpi/strategy-store";
 
 /**
- * Shared bits of the /api/kpi/strategy/* route handlers (admin only):
- * Thai messages, the "ERP configured" check, error mapping (codes only in
- * logs), cache invalidation and the Thai note of an import.
+ * Shared bits of the /api/kpi/strategy/* route handlers: Thai messages,
+ * the "ERP configured" check, error mapping (codes only in logs), cache
+ * invalidation, the Thai note of an import and download headers.
  */
 
 export const STRATEGY_MESSAGES = {
@@ -35,6 +35,8 @@ export const STRATEGY_MESSAGES = {
   badAction: "คำสั่งไม่ถูกต้อง (ต้องเป็น preview หรือ commit)",
   badBody: "ข้อมูลที่ส่งมาไม่ถูกต้อง",
   versionNotFound: "ไม่พบเวอร์ชันที่ต้องการกู้คืน",
+  fileNotFound: "ไม่พบไฟล์ต้นฉบับที่ต้องการ",
+  exportFailed: "สร้างไฟล์ Excel ไม่สำเร็จ กรุณาลองใหม่ภายหลัง",
 } as const;
 
 /** 503 Response when the ERP database is not configured, else null. */
@@ -115,4 +117,65 @@ export function buildImportNote(preview: ImportPreview): string {
     parts.push(`HA Part ${label}${yearText} (${fmt(total)} รายการ)`);
   }
   return parts.join(", ") || "นำเข้าข้อมูล";
+}
+
+// ------------------------------------------------------------- downloads
+
+export const XLSX_CONTENT_TYPE =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+/** Content type of a stored original file, from its extension (.xlsx / .csv). */
+export function contentTypeOf(fileName: string): string {
+  const ext = fileName.slice(fileName.lastIndexOf(".") + 1).toLowerCase();
+  if (ext === "xlsx") return XLSX_CONTENT_TYPE;
+  if (ext === "csv") return "text/csv";
+  return "application/octet-stream";
+}
+
+/** RFC 5987 ext-value characters: encodeURIComponent minus ' ( ) * as well. */
+function rfc5987(value: string): string {
+  return encodeURIComponent(value).replace(
+    /['()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+}
+
+/**
+ * `attachment` Content-Disposition with an ASCII fallback `filename` and the
+ * real (Thai) name as RFC 5987 `filename*`. Control characters, quotes and
+ * path separators are removed; percent-encoding keeps the header safe
+ * from injection whatever the stored name is.
+ */
+export function attachmentDisposition(fileName: string, asciiFallback: string): string {
+  const name = fileName.replace(/[\u0000-\u001f\u007f"\\/]+/g, " ").trim() || asciiFallback;
+  const fallback = asciiFallback.replace(/[^A-Za-z0-9._-]+/g, "_");
+  return `attachment; filename="${fallback}"; filename*=UTF-8''${rfc5987(name)}`;
+}
+
+/** Headers of a private file download (never cached, never sniffed). */
+export function downloadHeaders(
+  fileName: string,
+  asciiFallback: string,
+  contentType: string,
+  size: number,
+): Record<string, string> {
+  return {
+    "Content-Type": contentType,
+    "Content-Disposition": attachmentDisposition(fileName, asciiFallback),
+    "Content-Length": String(size),
+    "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff",
+  };
+}
+
+/** Today in Bangkok as a Buddhist-era date, e.g. "2569-12-05". */
+export function bangkokDateBE(now = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Bangkok",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${Number(get("year")) + 543}-${get("month")}-${get("day")}`;
 }
