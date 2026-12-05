@@ -361,20 +361,23 @@ function ImportDialogBody() {
           <p className="font-semibold">รูปแบบไฟล์ที่ระบบตรวจสอบและอัปเดตอัตโนมัติ:</p>
           <ul className="mt-1 list-disc space-y-1 pl-5">
             <li>
-              <strong>ไฟล์ติดตาม KPI ยุทธศาสตร์:</strong> ชีต <CodeChip>ผลงาน ปี 2569</CodeChip> /{" "}
-              <CodeChip>ปี 2568</CodeChip> หรือ CSV ที่มีคอลัมน์ Q1–Q4, สรุปผล, ผู้รับผิดชอบ{" "}
+              <strong>ไฟล์ติดตาม KPI ยุทธศาสตร์:</strong> หนึ่งชีตต่อหนึ่งปีงบประมาณ ชื่อชีตต้องระบุปี เช่น{" "}
+              <CodeChip>ผลงาน ปี 2570</CodeChip> (ไฟล์ CSV ให้ระบุปีในชื่อไฟล์) มีคอลัมน์ Q1–Q4, สรุปผล,
+              ผู้รับผิดชอบ{" "}
               <em>
                 (รองรับคอลัมน์เสริม <CodeChip>รหัส HA</CodeChip> หรือ <CodeChip>เชื่อมโยง HA</CodeChip>{" "}
                 ต่อท้าย เพื่อจับคู่ตัวชี้วัด HA อัตโนมัติ)
               </em>
             </li>
             <li>
-              <strong>ไฟล์มาตรฐาน HA 5 ปี:</strong> ไฟล์ Excel ที่มีชีต <CodeChip>HA-Part 1</CodeChip> ถึง{" "}
-              <CodeChip>HA-Part 4</CodeChip> หรือไฟล์ CSV รายหมวดที่มีคอลัมน์ ปี 2565 – ปี 2569
+              <strong>ไฟล์มาตรฐาน HA:</strong> ไฟล์ Excel ที่มีชีต <CodeChip>HA-Part 1</CodeChip> ถึง{" "}
+              <CodeChip>HA-Part 4</CodeChip> หรือไฟล์ CSV รายหมวด หัวตารางระบุปีของแต่ละคอลัมน์ เช่น{" "}
+              <CodeChip>ปี 2566</CodeChip> … <CodeChip>ปี 2570</CodeChip>
             </li>
             <li>
-              ระบบแทนที่ข้อมูลทีละส่วน (KPI ปี 2569, KPI ปี 2568, HA แต่ละ Part) ส่วนที่ไม่มีในไฟล์จะใช้ข้อมูลเดิม
-              ไฟล์ .xls แบบเก่าให้บันทึกเป็น .xlsx ก่อน
+              นำเข้าปีใหม่ (เช่น 2570) ระบบจะเพิ่มปีนั้น ส่วนการนำเข้าปีเดิมซ้ำจะ<strong>แทนที่ข้อมูลของปีนั้น</strong>{" "}
+              (ใช้แก้ไขข้อมูลที่ผิด) โดยปีอื่นและส่วนที่ไม่มีในไฟล์ยังคงใช้ข้อมูลเดิม ไฟล์ .xls แบบเก่าให้บันทึกเป็น .xlsx
+              ก่อน
             </li>
           </ul>
         </div>
@@ -575,7 +578,7 @@ function PreviewSection({
             </thead>
             <tbody>
               {preview.blocks.map((b) => (
-                <tr key={`${b.block}-${b.partIdx ?? ""}`} className="border-b border-zinc-100 align-top dark:border-zinc-800">
+                <tr key={`${b.block}-${b.year ?? b.partIdx ?? ""}`} className="border-b border-zinc-100 align-top dark:border-zinc-800">
                   <td className={tdClass}>
                     <p className="font-semibold">{b.label}</p>
                     {b.examples.length > 0 && (

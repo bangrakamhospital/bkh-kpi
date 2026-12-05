@@ -3,16 +3,17 @@
 import { useMemo, useState } from "react";
 import { ArrowRight, Info } from "lucide-react";
 import type { Kpi, StrategyDashboardData } from "@/lib/kpi/strategy-types";
-import { fmtCell, fmtTarget } from "@/lib/kpi/strategy-format";
+import { fmtCell, fmtTarget, shortYear, yearRange } from "@/lib/kpi/strategy-format";
 import { ExcelDownloadButton, type ExcelExport } from "@/components/kpi/overview/ExcelDownloadButton";
 import { StackedColumnChart } from "./BarCharts";
 import { KpiDetailDialog } from "./DetailDialog";
 import { LineChart, type LineChartSeries } from "./LineChart";
-import { executiveInsights, HA_STRATEGY_TARGET } from "./strategy-insights";
+import { executiveInsights, HA_STRATEGY_TARGET, type ExecutiveInsights } from "./strategy-insights";
 import {
   Card,
   clickableRowClass,
   CodeChip,
+  EmptyState,
   primaryButtonClass,
   RichText,
   StatCard,
@@ -34,25 +35,76 @@ const pctFormat = new Intl.NumberFormat("th-TH", {
 const goodClass = "font-semibold text-emerald-700 dark:text-emerald-300";
 const badClass = "font-semibold text-red-700 dark:text-red-300";
 
+/**
+ * Executive overview of the latest KPI fiscal year (L), compared with the
+ * previous one (P) when it exists. Years come from the data.
+ */
 export function ExecutiveView({
   data,
   onSelectStrategy,
   onShowAllKpi,
 }: {
   data: StrategyDashboardData;
-  /** Jump to the KPI tab (year 2569) filtered to this strategy. */
+  /** Jump to the KPI tab (latest KPI year) filtered to this strategy. */
   onSelectStrategy: (groupIdx: number) => void;
   /** Jump to the KPI tab. */
   onShowAllKpi: () => void;
 }) {
-  const { kpi2569 } = data;
-  const [detail, setDetail] = useState<Kpi | null>(null);
-
   const insights = useMemo(() => executiveInsights(data), [data]);
-  const { all69, all68, strategies, failed69, haTotal, ha69Count, finance, trend } = insights;
+  if (!insights) {
+    return (
+      <Card title="ภาพรวมผู้บริหาร">
+        <EmptyState
+          title="ยังไม่มีข้อมูล KPI ยุทธศาสตร์ในระบบ"
+          hint="ผู้ดูแลระบบนำเข้าไฟล์ผลงาน KPI ได้จากปุ่ม “นำเข้าไฟล์อัปเดตข้อมูล” ด้านบน (ชื่อชีตต้องระบุปี เช่น “ผลงาน ปี 2570”) • ข้อมูลมาตรฐาน HA ดูได้ที่แท็บมาตรฐาน HA"
+        />
+      </Card>
+    );
+  }
+  return (
+    <ExecutiveContent
+      insights={insights}
+      onSelectStrategy={onSelectStrategy}
+      onShowAllKpi={onShowAllKpi}
+    />
+  );
+}
+
+function ExecutiveContent({
+  insights,
+  onSelectStrategy,
+  onShowAllKpi,
+}: {
+  insights: ExecutiveInsights;
+  onSelectStrategy: (groupIdx: number) => void;
+  onShowAllKpi: () => void;
+}) {
+  const [detail, setDetail] = useState<Kpi | null>(null);
+  const {
+    latest,
+    previous,
+    latestStats: all,
+    previousStats: prev,
+    strategies,
+    failed,
+    haTotal,
+    haLatestYear,
+    haLatestCount,
+    haVisibleYears,
+    finance,
+    trend,
+  } = insights;
+  const L = latest.year;
+  const P = previous?.year ?? null;
+  const groupWord = latest.format === "goal" ? "เป้าประสงค์" : "ยุทธศาสตร์";
   const failByStrategy = strategies.map((s) => `${s.idx + 1} (${s.fail})`).join(", ");
-  const passUp = all69.pct >= all68.pct;
-  const failDown = all69.fail <= all68.fail;
+  const passUp = prev ? all.pct >= prev.pct : true;
+  const failDown = prev ? all.fail <= prev.fail : true;
+
+  const trendRange = yearRange(trend.years);
+  const countedYears = trend.countedYears.length ? trend.countedYears : [L];
+  const trendTitle = `แนวโน้มการบรรลุตัวชี้วัดระดับองค์กร ${trend.years.length} ปี (พ.ศ. ${trendRange})`;
+  const trendSubtitle = `อ้างอิงข้อมูล HA หมวด I-2 กลยุทธ์ (เป้าหมาย > ${HA_STRATEGY_TARGET}%) เชื่อมโยงผลงานปี ${yearRange(countedYears)}`;
 
   const trendSeries: LineChartSeries[] = [
     {
@@ -62,7 +114,7 @@ export function ExecutiveView({
       fill: true,
     },
     {
-      label: "นับรายข้อจริงจากไฟล์ KPI (ปี 68–69)",
+      label: `นับรายข้อจริงจากไฟล์ KPI (ปี ${yearRange(countedYears.map(shortYear))})`,
       color: "#0284c7",
       data: trend.counted,
       dashed: true,
@@ -78,55 +130,58 @@ export function ExecutiveView({
   const trendMin = Math.min(40, Math.floor(Math.min(...trendValues, 40) / 10) * 10);
 
   const financeMeta = [
-    finance.level68 &&
+    finance.levelPrevious &&
+      P &&
       (finance.trend === "better"
-        ? `▲ ดีขึ้นจาก${finance.level68} (ปี 2568)`
+        ? `▲ ดีขึ้นจาก${finance.levelPrevious} (ปี ${P})`
         : finance.trend === "worse"
-          ? `▼ แย่ลงจาก${finance.level68} (ปี 2568)`
-          : `คงที่ ${finance.level68} (ปี 2568)`),
+          ? `▼ แย่ลงจาก${finance.levelPrevious} (ปี ${P})`
+          : `คงที่ ${finance.levelPrevious} (ปี ${P})`),
     finance.nwc,
   ]
     .filter(Boolean)
     .join(" • ");
   const qualityMeta = [finance.satisfaction, finance.smartHospital].filter(Boolean).join(" • ");
 
+  const strategyTitle = `ผลการดำเนินงานตาม ${strategies.length} ${groupWord}`;
   const SOURCE = "แหล่งข้อมูล ไฟล์ KPI ยุทธศาสตร์ รพ. (ติดตามรายไตรมาส)";
   const strategyExcel: ExcelExport = {
-    fileName: "strategy-by-strategy-2569",
-    title: "ผลการดำเนินงานตาม 4 ยุทธศาสตร์ ปี 2569",
-    subtitle: `ปี 2569 · ${SOURCE}`,
-    sheetName: "ตามยุทธศาสตร์",
+    fileName: `strategy-by-strategy-${L}`,
+    title: `${strategyTitle} ปี ${L}`,
+    subtitle: `ปี ${L} · ${SOURCE}`,
+    sheetName: `ตาม${groupWord}`,
     columns: [
-      { header: "ยุทธศาสตร์" },
+      { header: groupWord },
       { header: "ตัวชี้วัดทั้งหมด (ข้อ)", format: "int" },
       { header: "ผ่าน (ข้อ)", format: "int" },
       { header: "ไม่ผ่าน (ข้อ)", format: "int" },
       { header: "ร้อยละที่ผ่าน", format: "pct" },
     ],
     rows: strategies.map((s) => [s.name, s.total, s.pass, s.fail, s.pct]),
-    footer: [["รวม", all69.total, all69.pass, all69.fail, all69.pct]],
+    footer: [["รวม", all.total, all.pass, all.fail, all.pct]],
     notes: [`${insights.passNote.replace(/\*$/, "")} ส่วนนี้นับรายข้อจริง`],
   };
   const trendExcel: ExcelExport = {
-    fileName: "strategy-trend-2565-2569",
-    title: "แนวโน้มการบรรลุตัวชี้วัดระดับองค์กร 5 ปี (พ.ศ. 2565–2569)",
-    subtitle: "อ้างอิงข้อมูล HA หมวด I-2 กลยุทธ์ (เป้าหมาย > 80%) เชื่อมโยงผลงานปี 2568–2569",
-    sheetName: "แนวโน้ม 5 ปี",
+    fileName: `strategy-trend-${trend.years[0] ?? L}-${trend.years[trend.years.length - 1] ?? L}`,
+    title: trendTitle,
+    subtitle: trendSubtitle,
+    sheetName: `แนวโน้ม ${trend.years.length} ปี`,
     columns: [
       { header: "ปี" },
       ...trendSeries.map((t) => ({ header: t.label, format: "pct" as const })),
     ],
     rows: trend.labels.map((label, i) => [label, ...trendSeries.map((t) => t.data[i])]),
   };
+  const watchlistTitle = `ตัวชี้วัดยุทธศาสตร์ปี ${L} ที่ยังไม่ผ่านเกณฑ์ (${failed.length} รายการ)`;
   const watchlistExcel: ExcelExport = {
-    fileName: "strategy-watchlist-2569",
-    title: `ตัวชี้วัดยุทธศาสตร์ปี 2569 ที่ยังไม่ผ่านเกณฑ์ (${failed69.length} รายการ)`,
-    subtitle: `ปี 2569 · ${SOURCE}`,
+    fileName: `strategy-watchlist-${L}`,
+    title: watchlistTitle,
+    subtitle: `ปี ${L} · ${SOURCE}`,
     sheetName: "Watchlist",
     columns: [
       { header: "รหัส" },
       { header: "ตัวชี้วัดองค์กร" },
-      { header: "ยุทธศาสตร์" },
+      { header: groupWord },
       { header: "เป้าหมาย" },
       { header: "Q1" },
       { header: "Q2" },
@@ -135,7 +190,7 @@ export function ExecutiveView({
       { header: "สรุปผล" },
       { header: "ผู้รับผิดชอบ" },
     ],
-    rows: failed69.map((k) => [
+    rows: failed.map((k) => [
       k.code,
       k.name,
       k.groupShort,
@@ -151,30 +206,34 @@ export function ExecutiveView({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           tone="pass"
-          label="อัตราบรรลุ KPI ยุทธศาสตร์ ปี 2569"
-          value={`${pctFormat.format(all69.pct)}%`}
-          unit={`(${all69.pass} / ${all69.total} ข้อ)`}
+          label={`อัตราบรรลุ KPI ยุทธศาสตร์ ปี ${L}`}
+          value={`${pctFormat.format(all.pct)}%`}
+          unit={`(${all.pass} / ${all.total} ข้อ)`}
           meta={
             <>
-              <p className={passUp ? goodClass : badClass}>
-                {passUp ? "▲ เพิ่มขึ้น" : "▼ ลดลง"}จากปี 2568 ({pctFormat.format(all68.pct)}%)
-              </p>
+              {prev && P && (
+                <p className={passUp ? goodClass : badClass}>
+                  {passUp ? "▲ เพิ่มขึ้น" : "▼ ลดลง"}จากปี {P} ({pctFormat.format(prev.pct)}%)
+                </p>
+              )}
               <p>{insights.passNote}</p>
             </>
           }
         />
         <StatCard
           tone="fail"
-          label="KPI ยุทธศาสตร์ที่ต้องเร่งรัด (ไม่ผ่าน ปี 69)"
-          value={all69.fail}
+          label={`KPI ยุทธศาสตร์ที่ต้องเร่งรัด (ไม่ผ่าน ปี ${shortYear(L)})`}
+          value={all.fail}
           unit="ตัวชี้วัด"
           meta={
             <>
-              <p className={failDown ? goodClass : badClass}>
-                {failDown ? "▼ ลดลง" : "▲ เพิ่มขึ้น"}จาก {all68.fail} ข้อในปี 2568
-              </p>
+              {prev && P && (
+                <p className={failDown ? goodClass : badClass}>
+                  {failDown ? "▼ ลดลง" : "▲ เพิ่มขึ้น"}จาก {prev.fail} ข้อในปี {P}
+                </p>
+              )}
               <p>
-                {all69.fail ? `กระจายในยุทธศาสตร์ที่ ${failByStrategy}` : "ไม่มีรายการไม่ผ่านเกณฑ์"}
+                {all.fail ? `กระจายใน${groupWord}ที่ ${failByStrategy}` : "ไม่มีรายการไม่ผ่านเกณฑ์"}
               </p>
             </>
           }
@@ -185,15 +244,23 @@ export function ExecutiveView({
           value={haTotal}
           unit="รายการ"
           meta={
-            <>
-              <p className="font-semibold">บันทึกข้อมูลปี 2569 แล้ว {ha69Count} รายการ</p>
-              <p>ครอบคลุมแนวโน้ม 5 ปี (พ.ศ. 2565–2569)</p>
-            </>
+            haLatestYear ? (
+              <>
+                <p className="font-semibold">
+                  บันทึกข้อมูลปี {haLatestYear} แล้ว {haLatestCount} รายการ
+                </p>
+                <p>
+                  ครอบคลุมแนวโน้ม {haVisibleYears.length} ปี (พ.ศ. {yearRange(haVisibleYears)})
+                </p>
+              </>
+            ) : (
+              <p>ยังไม่มีข้อมูลรายปี</p>
+            )
           }
         />
         <StatCard
-          label="ความมั่นคงทางการเงิน & คุณภาพบริการ (ปี 69)"
-          value={finance.level69 ?? "—"}
+          label={`ความมั่นคงทางการเงิน & คุณภาพบริการ (ปี ${shortYear(L)})`}
+          value={finance.levelLatest ?? "—"}
           unit="วิกฤตการเงิน"
           meta={
             financeMeta || qualityMeta ? (
@@ -220,12 +287,12 @@ export function ExecutiveView({
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card
-          title="ผลการดำเนินงานตาม 4 ยุทธศาสตร์โรงพยาบาลบางระกำ (ปี 2569)"
-          subtitle="คลิกที่แถบยุทธศาสตร์ด้านล่างเพื่อเจาะลึกตัวชี้วัดรายยุทธศาสตร์"
+          title={`${strategyTitle}โรงพยาบาลบางระกำ (ปี ${L})`}
+          subtitle={`คลิกที่แถบ${groupWord}ด้านล่างเพื่อเจาะลึกตัวชี้วัดราย${groupWord}`}
           action={<ExcelDownloadButton data={strategyExcel} />}
         >
           <StackedColumnChart
-            ariaLabel="กราฟจำนวนตัวชี้วัดที่ผ่านและไม่ผ่านเกณฑ์ แยกตาม 4 ยุทธศาสตร์ ปี 2569"
+            ariaLabel={`กราฟจำนวนตัวชี้วัดที่ผ่านและไม่ผ่านเกณฑ์ แยกตาม ${strategies.length} ${groupWord} ปี ${L}`}
             yTitle="จำนวนตัวชี้วัด (ข้อ)"
             columns={strategies.map((s) => ({
               label: s.chartLabel,
@@ -269,8 +336,8 @@ export function ExecutiveView({
         </Card>
 
         <Card
-          title="แนวโน้มการบรรลุตัวชี้วัดระดับองค์กร 5 ปี (พ.ศ. 2565–2569)"
-          subtitle="อ้างอิงข้อมูล HA หมวด I-2 กลยุทธ์ (เป้าหมาย > 80%) เชื่อมโยงผลงานปี 2568–2569"
+          title={trendTitle}
+          subtitle={trendSubtitle}
           action={<ExcelDownloadButton data={trendExcel} />}
         >
           <LineChart
@@ -294,13 +361,13 @@ export function ExecutiveView({
       </div>
 
       <Card
-        title={`รายการเฝ้าระวังเร่งด่วน (Action Watchlist): ตัวชี้วัดยุทธศาสตร์ปี 2569 ที่ยังไม่ผ่านเกณฑ์ (${failed69.length} รายการ)`}
+        title={`รายการเฝ้าระวังเร่งด่วน (Action Watchlist): ${watchlistTitle}`}
         subtitle="คลิกที่แถวรายการเพื่อดูกราฟแนวโน้มรายไตรมาส (Q1–Q4) และรายละเอียดการติดตาม"
         action={
           <div className="flex flex-wrap items-center gap-2">
-            {failed69.length > 0 && <ExcelDownloadButton data={watchlistExcel} />}
+            {failed.length > 0 && <ExcelDownloadButton data={watchlistExcel} />}
             <button type="button" onClick={onShowAllKpi} className={primaryButtonClass}>
-              ดู KPI ยุทธศาสตร์ทั้งหมด ({kpi2569.length} ข้อ)
+              ดู KPI ยุทธศาสตร์ทั้งหมด ({latest.kpis.length} ข้อ)
               <ArrowRight aria-hidden="true" className="h-4 w-4" />
             </button>
           </div>
@@ -312,7 +379,7 @@ export function ExecutiveView({
               <tr>
                 <th scope="col" className={thClass}>รหัส</th>
                 <th scope="col" className={thClass}>ตัวชี้วัดองค์กร</th>
-                <th scope="col" className={thClass}>ยุทธศาสตร์</th>
+                <th scope="col" className={thClass}>{groupWord}</th>
                 <th scope="col" className={thClass}>เป้าหมาย</th>
                 <th scope="col" className={thRightClass}>Q1</th>
                 <th scope="col" className={thRightClass}>Q2</th>
@@ -323,14 +390,14 @@ export function ExecutiveView({
               </tr>
             </thead>
             <tbody>
-              {failed69.length === 0 && (
+              {failed.length === 0 && (
                 <tr>
                   <td colSpan={10} className={`${tdClass} py-6 text-center font-semibold text-emerald-700 dark:text-emerald-300`}>
-                    ผ่านเกณฑ์ครบทุกตัวชี้วัดในปีงบประมาณ 2569
+                    ผ่านเกณฑ์ครบทุกตัวชี้วัดในปีงบประมาณ {L}
                   </td>
                 </tr>
               )}
-              {failed69.map((k) => (
+              {failed.map((k) => (
                 <tr
                   key={k.idx}
                   tabIndex={0}
@@ -361,7 +428,7 @@ export function ExecutiveView({
         </div>
       </Card>
 
-      <KpiDetailDialog kpi={detail} year="2569" onClose={() => setDetail(null)} />
+      <KpiDetailDialog kpi={detail} year={L} onClose={() => setDetail(null)} />
     </div>
   );
 }

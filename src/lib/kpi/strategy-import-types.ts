@@ -6,13 +6,32 @@
  *  - the API      (src/app/api/kpi/strategy/*)     admin only
  *  - the UI       (src/components/strategy/Import*.tsx)
  *
- * An import replaces whole blocks only: the KPI sheet of 2569, the KPI
- * sheet of 2568, and/or whole HA parts (Part I..IV). Blocks that are not
- * in the uploaded files keep the values of the current dataset.
+ * Fiscal years come from the sheets (sheet name "… ปี 2570", a year cell in
+ * the Goal row, or the "ปี 2566 … ปี 2570" header of an HA table), never
+ * from column positions. A sheet whose year cannot be read is refused with
+ * an "error" issue.
+ *
+ * What an import replaces:
+ *  - KPI: the whole block of each fiscal year found (other years stay).
+ *  - HA: each part found. The part's sections and items come from the
+ *    file; for every item, the years present in the file's header take
+ *    the file's values (an empty cell clears the value), and years not in
+ *    the file keep the current values of the same item (matched by
+ *    part + name + target, duplicates consumed in order). Items that are
+ *    no longer in the file are removed. haYears = union of all years.
+ *  - Blocks that are not in the uploaded files keep the current dataset.
  * Aggregates only: no patient-identifying data is ever read or stored.
  */
 
-import type { Cell, HaItem, HaSection, Kpi, StrategyDashboardData } from "./strategy-types";
+import type {
+  Cell,
+  FiscalYear,
+  HaItem,
+  HaSection,
+  KpiSummaryRow,
+  KpiYear,
+  StrategyDashboardData,
+} from "./strategy-types";
 
 /** One sheet as a grid of cleaned cells ("" = empty). Row 0 = first row of the sheet. */
 export interface SheetGrid {
@@ -21,30 +40,25 @@ export interface SheetGrid {
   rows: Cell[][];
 }
 
-/** The summary table at the bottom of a KPI sheet: [label, total, pass, fail, percent]. */
-export type KpiSummaryRow = [string, number, number, number, number];
+export type { KpiSummaryRow };
 
-export interface ParsedKpi2569 {
-  strat69: string[];
-  kpis: Kpi[];
-  summary: KpiSummaryRow[];
-  /** KPI codes with a filled "รหัส HA / เชื่อมโยง HA" column (optional column). */
-  haLinks: Record<string, string>;
-}
-
-export interface ParsedKpi2568 {
-  goals68: string[];
-  kpis: Kpi[];
-  summary: KpiSummaryRow[];
-}
+/** One KPI sheet: a whole fiscal year (Kpi.idx / groupName / groupShort already filled). */
+export type ParsedKpiYear = KpiYear;
 
 export interface ParsedHaPart {
   /** 0..3 = Part I..IV */
   partIdx: number;
+  /** Fiscal years of this sheet's value columns, in column order (from the header row). */
+  years: FiscalYear[];
   /** Section names in sheet order (secName only; ids are assigned on merge). */
   sections: string[];
-  /** Items; `secId` here is the index into `sections` above. */
-  items: Omit<HaItem, "idx" | "partIdx" | "partName" | "secName">[];
+  /**
+   * Items; `secId` here is the index into `sections` above. `values` holds
+   * exactly the years in `years` ("" = empty cell in the file).
+   */
+  items: (Omit<HaItem, "idx" | "partIdx" | "partName" | "secName" | "values"> & {
+    values: Record<FiscalYear, Cell>;
+  })[];
 }
 
 /** A problem found while reading; never blocks the other blocks. */
@@ -58,8 +72,8 @@ export interface ImportIssue {
 }
 
 export interface ImportParseResult {
-  kpi2569?: ParsedKpi2569;
-  kpi2568?: ParsedKpi2568;
+  /** One block per fiscal year found (a year found twice: the last sheet wins, with a warning). */
+  kpiYears: ParsedKpiYear[];
   haParts: ParsedHaPart[];
   issues: ImportIssue[];
   /** Sheets that matched no known layout (name only). */
@@ -68,9 +82,16 @@ export interface ImportParseResult {
 
 /** What the admin sees before confirming: per block, old vs new counts and changed values. */
 export interface ImportBlockSummary {
-  block: "kpi2569" | "kpi2568" | "haPart";
-  /** Thai label, e.g. "KPI ยุทธศาสตร์ ปี 2569" or "มาตรฐาน HA Part II". */
+  block: "kpi" | "haPart";
+  /**
+   * Thai label, e.g. "KPI ยุทธศาสตร์ ปี 2570 (ปีใหม่)", "KPI ยุทธศาสตร์ ปี 2569 (แทนข้อมูลเดิม)"
+   * or "มาตรฐาน HA Part II (ปี 2566–2570)".
+   */
   label: string;
+  /** KPI block: its fiscal year. */
+  year?: FiscalYear;
+  /** HA block: the years in the file. */
+  years?: FiscalYear[];
   partIdx?: number;
   oldCount: number;
   newCount: number;
@@ -98,7 +119,7 @@ export interface StrategyVersionInfo {
   createdBy: string;
   /** Uploaded file names. */
   fileNames: string[];
-  /** Short Thai summary, e.g. "HA Part I–IV (388 รายการ)". */
+  /** Short Thai summary, e.g. "KPI ปี 2570 (40 ข้อ), HA Part I–IV ปี 2566–2570 (388 รายการ)". */
   note: string;
   /** "import" | "restore" */
   kind: "import" | "restore";

@@ -6,11 +6,10 @@ import type {
   ImportParseResult,
   KpiSummaryRow,
   ParsedHaPart,
-  ParsedKpi2568,
-  ParsedKpi2569,
+  ParsedKpiYear,
   SheetGrid,
 } from "@/lib/kpi/strategy-import-types";
-import type { Cell, Kpi } from "@/lib/kpi/strategy-types";
+import type { Cell, FiscalYear, Kpi } from "@/lib/kpi/strategy-types";
 
 import { cleanCellVal } from "./read";
 
@@ -18,11 +17,27 @@ import { cleanCellVal } from "./read";
  * Parsers for the hospital's strategy / HA sheets, ported from the former
  * standalone HTML dashboard (parseStratKpi2569Sheet, parseGoalKpiSheet,
  * parseHaPartRows and the routing of processUploadedFiles). Pure
- * functions over SheetGrid; sheet names are only used for routing and
- * messages.
+ * functions over SheetGrid.
+ *
+ * Fiscal years always come from the sheet, never from column positions:
+ *  - KPI sheet: the sheet name ("ผลงาน ปี 2570", "2570"), else the year
+ *    cell of the Goal row (Goal format), else a title row in the first 5
+ *    rows ("… ปี 2570" / "ปีงบประมาณ 2570"). No year = "error" issue.
+ *  - HA sheet: the header row(s) "ข้อมูล/ตัวชี้วัด | เป้าหมาย | ปี 2565 |
+ *    … | ปี 2569": one value column per year from column C (up to
+ *    MAX_HA_YEARS). The latest header applies to the rows below it. No
+ *    header = "error" issue.
  */
 
 type Rows = Cell[][];
+
+/** Valid fiscal years (Buddhist era). */
+export const MIN_FISCAL_YEAR = 2560;
+export const MAX_FISCAL_YEAR = 2600;
+/** At most this many year columns (C..L) are read from an HA header. */
+export const MAX_HA_YEARS = 10;
+/** First value column of an HA table (C). */
+const HA_FIRST_COL = 2;
 
 /** Cleaned cell (row r, column c); "" when missing. */
 function cellAt(rows: Rows, r: number, c: number): Cell {
@@ -39,12 +54,49 @@ function looseText(v: Cell | undefined): string {
   return String(v || "").trim();
 }
 
-/** Short group label of a 2569 strategy (first two words), as in strategy-static.ts. */
+function validYear(n: number): FiscalYear | null {
+  return Number.isInteger(n) && n >= MIN_FISCAL_YEAR && n <= MAX_FISCAL_YEAR ? String(n) : null;
+}
+
+/**
+ * A cell that is exactly a fiscal year: 2570, "2570", "ปี 2570", "ปี2570",
+ * "ปีงบประมาณ 2570" (numbers only when `allowNumber`).
+ */
+export function parseYearCell(v: Cell, allowNumber = true): FiscalYear | null {
+  if (typeof v === "number") return allowNumber ? validYear(v) : null;
+  const m = v.trim().match(/^(?:ปี(?:งบประมาณ|งบ)?\s*(?:พ\.?\s*ศ\.?)?\s*)?(\d{4})$/);
+  if (!m) return null;
+  if (!allowNumber && !/^ปี/.test(v.trim())) return null;
+  return validYear(Number(m[1]));
+}
+
+/** The first valid 4-digit year in a sheet name ("ผลงาน ปี 2570", "KPI2570"). */
+export function yearFromSheetName(name: string): FiscalYear | null {
+  for (const m of name.matchAll(/(?:^|\D)(\d{4})(?!\d)/g)) {
+    const y = validYear(Number(m[1]));
+    if (y) return y;
+  }
+  return null;
+}
+
+/** "… ปี 2570" / "ปีงบประมาณ 2570" in a title row (first 5 rows). */
+export function yearFromTitleRows(rows: Rows): FiscalYear | null {
+  for (let r = 0; r < Math.min(rows.length, 5); r++) {
+    const line = (rows[r] || []).map((v) => String(cleanCellVal(v))).join(" ");
+    for (const m of line.matchAll(/ปี(?:งบประมาณ|งบ)?\s*(?:พ\.?\s*ศ\.?)?\s*(\d{4})(?!\d)/g)) {
+      const y = validYear(Number(m[1]));
+      if (y) return y;
+    }
+  }
+  return null;
+}
+
+/** Short group label of a strategy (first two words), as in strategy-static.ts. */
 export function strategyShort(name: string | undefined): string {
   return (name || "").split(" ").slice(0, 2).join(" ");
 }
 
-/** Short group label of a 2568 goal ("Goal 1"), as in strategy-static.ts. */
+/** Short group label of a goal ("Goal 1"), as in strategy-static.ts. */
 export function goalShort(goal: string): string {
   return goal.split(".")[0] || goal.slice(0, 14);
 }
@@ -115,8 +167,11 @@ interface SheetCtx {
   issues: ImportIssue[];
 }
 
-/** KPI sheet of 2569 in strategy format ("ยุทธศาสตร์ที่ ..." rows, K-rows, summary table). */
-export function parseStratKpi2569Sheet(rows: Rows, ctx: SheetCtx): ParsedKpi2569 {
+/** A KPI sheet without its fiscal year (decided by the caller). */
+type KpiSheetBody = Omit<ParsedKpiYear, "year" | "format">;
+
+/** KPI sheet in strategy format ("ยุทธศาสตร์ที่ ..." rows, K-rows, summary table; 2569 style). */
+export function parseStrategyKpiSheet(rows: Rows, ctx: SheetCtx): KpiSheetBody {
   const strats: string[] = [];
   const stratMap = new Map<string, number>();
   const kpis: Kpi[] = [];
@@ -174,14 +229,18 @@ export function parseStratKpi2569Sheet(rows: Rows, ctx: SheetCtx): ParsedKpi2569
       if (haLinkVal) haLinks[code] = haLinkVal;
     }
   }
-  return { strat69: strats, kpis, summary, haLinks };
+  return { groups: strats, kpis, summary, haLinks };
 }
 
-/** KPI sheet in Goal format (Goal / O-rows / K-rows / "-" sub-rows, summary table). Used for 2568. */
+/**
+ * KPI sheet in Goal format (Goal / O-rows / K-rows / "-" sub-rows,
+ * summary table; 2568 style). `detectedYear` = the year cell of a Goal
+ * row ("Goal 1 … | 2568"), "" when none.
+ */
 export function parseGoalKpiSheet(
   rows: Rows,
   ctx: SheetCtx,
-): ParsedKpi2568 & { detectedYear: string } {
+): KpiSheetBody & { detectedYear: FiscalYear | "" } {
   const goals: string[] = [];
   const goalMap = new Map<string, number>();
   const objs: string[] = [];
@@ -191,7 +250,7 @@ export function parseGoalKpiSheet(
   let currG = 0;
   let currO = -1;
   let inSum = false;
-  let detectedYear = "";
+  let detectedYear: FiscalYear | "" = "";
   const haColIdx = detectHaLinkColIdx(rows);
 
   for (let r = 0; r < rows.length; r++) {
@@ -212,7 +271,7 @@ export function parseGoalKpiSheet(
     if (c0 === "คอลัมน์ 1" || c1 === "เกณฑ์เป้าหมาย") continue;
 
     if (/^(Goal|Gaol)/i.test(c0)) {
-      if (c1 === "2568" || c1 === "2569") detectedYear = c1;
+      if (!detectedYear) detectedYear = parseYearCell(vals[1]) ?? "";
       const normG = c0.replace(/^Gaol\.?\s*/i, "Goal ").replace(/^Goal\s*(\d)/i, "Goal $1");
       let idx = goalMap.get(normG);
       if (idx === undefined) {
@@ -257,7 +316,8 @@ export function parseGoalKpiSheet(
       });
     }
   }
-  return { goals68: goals, kpis, summary, detectedYear };
+  // Goal-format sheets have no HA link column in use.
+  return { groups: goals, kpis, summary, haLinks: {}, detectedYear };
 }
 
 /** HA part (0..3) from the sheet name ("HA-Part 2") or the section codes in column A. */
@@ -274,17 +334,76 @@ export function detectHaPartIdx(sheetName: string, rows: Rows): number {
   return 0;
 }
 
-type Years = [Cell, Cell, Cell, Cell, Cell];
+const HA_HEADER_LABEL_RE = /^(ข้อมูล\s*\/\s*)?ตัวชี้วัด$/;
 
-/** Rows of one HA part sheet: [indicator, target, 2565..2569]. */
-export function parseHaPartRows(partIdx: number, rows: Rows): ParsedHaPart {
+/** Years written as "ปี 2570" etc. (or 2570 after a header label), "ปี 256" = unreadable. */
+interface HaHeader {
+  years: FiscalYear[];
+  /** Header cells that could not be read and were taken as "previous year + 1". */
+  guessed: { text: string; year: FiscalYear }[];
+  /** A column whose year is not after the previous one (reading stopped there). */
+  outOfOrder?: string;
+}
+
+/**
+ * The year columns of an HA header row, or null when row `r` is not a
+ * header. A header has "ข้อมูล/ตัวชี้วัด" / "ตัวชี้วัด" in column A and
+ * at least one year from column C, or (without the label) at least two
+ * "ปี 25xx" cells from column C. Reading stops at the first empty or
+ * non-year cell, after MAX_HA_YEARS columns, or at a year that is not
+ * after the previous one.
+ */
+export function readHaHeader(rows: Rows, r: number): HaHeader | null {
+  const labelled = HA_HEADER_LABEL_RE.test(String(cellAt(rows, r, 0)).trim());
+  const header: HaHeader = { years: [], guessed: [] };
+  for (let c = HA_FIRST_COL; c < HA_FIRST_COL + MAX_HA_YEARS; c++) {
+    const v = cellAt(rows, r, c);
+    let year = parseYearCell(v, labelled);
+    const prev = header.years.at(-1);
+    if (!year) {
+      // e.g. "ปี 256" (typo) right after "ปี 2568": take the next year.
+      if (prev && typeof v === "string" && /^ปี/.test(v)) {
+        year = String(Number(prev) + 1);
+        header.guessed.push({ text: v, year });
+      } else {
+        break;
+      }
+    }
+    if (prev && Number(year) <= Number(prev)) {
+      header.outOfOrder = String(v);
+      break;
+    }
+    header.years.push(year);
+  }
+  const minYears = labelled ? 1 : 2;
+  return header.years.length - header.guessed.length >= minYears ? header : null;
+}
+
+/** "2565–2569" for consecutive years, else "2565, 2567, 2570". */
+export function formatYears(years: FiscalYear[]): string {
+  if (years.length === 0) return "";
+  const consecutive = years.every((y, i) => i === 0 || Number(y) === Number(years[i - 1]) + 1);
+  if (years.length > 1 && consecutive) return `${years[0]}–${years[years.length - 1]}`;
+  return years.join(", ");
+}
+
+/**
+ * Rows of one HA part sheet: [indicator, target, one value per header
+ * year]. Returns null (with an "error" issue) when the sheet has no year
+ * header. Rows above the first header carry no values.
+ */
+export function parseHaPartRows(partIdx: number, rows: Rows, ctx: SheetCtx): ParsedHaPart | null {
   const secMap = new Map<string, number>();
   const sections: string[] = [];
   const items: ParsedHaPart["items"] = [];
+  const allYears = new Set<FiscalYear>();
+  let years: FiscalYear[] = [];
   let currSecName =
     partIdx === 1 ? "II-1 การบริหารความเสี่ยง คุณภาพ และความปลอดภัย" : PART_NAMES[partIdx];
   let parentMetric: string | null = null;
 
+  const issue = (level: ImportIssue["level"], row: number | undefined, message: string) =>
+    ctx.issues.push({ level, fileName: ctx.fileName, sheetName: ctx.sheetName, row, message });
   const localSec = (name: string): number => {
     let idx = secMap.get(name);
     if (idx === undefined) {
@@ -295,13 +414,45 @@ export function parseHaPartRows(partIdx: number, rows: Rows): ParsedHaPart {
     return idx;
   };
   const squash = (s: string) => s.replace(/\s+/g, " ").trim();
+  const valuesOf = (rest: Cell[]): Record<FiscalYear, Cell> =>
+    Object.fromEntries(years.map((y, i): [FiscalYear, Cell] => [y, rest[i] ?? ""]));
 
   for (let r = 0; r < rows.length; r++) {
-    const vals = rowVals(rows, r, 7);
+    const header = readHaHeader(rows, r);
+    if (header) {
+      for (const g of header.guessed) {
+        issue("warning", r + 1, `หัวตาราง "${g.text}" อ่านปีไม่ได้ ถือเป็นปี ${g.year} (ต่อจากคอลัมน์ก่อนหน้า)`);
+      }
+      if (header.outOfOrder !== undefined) {
+        // A repeated or out-of-order year could put values under the wrong
+        // year: refuse the import until the header is fixed.
+        issue(
+          "error",
+          r + 1,
+          `หัวตาราง "${header.outOfOrder}" มีปีซ้ำหรือไม่เรียงจากน้อยไปมาก กรุณาแก้หัวคอลัมน์ปีในไฟล์ แล้วนำเข้าใหม่`,
+        );
+      }
+      const changed =
+        years.length > 0 &&
+        (years.length !== header.years.length || years.some((y, i) => y !== header.years[i]));
+      if (changed) {
+        issue(
+          "warning",
+          r + 1,
+          `หัวตารางแถวนี้ระบุปี ${formatYears(header.years)} ไม่ตรงกับหัวตารางก่อนหน้า (ปี ${formatYears(years)}) แถวถัดไปใช้ปีตามหัวตารางนี้`,
+        );
+      }
+      years = header.years;
+      for (const y of years) allYears.add(y);
+      continue;
+    }
+
+    const width = years.length;
+    const vals = rowVals(rows, r, HA_FIRST_COL + width);
     if (!vals.some((v) => v !== "")) continue;
     const c0 = String(vals[0]);
     const c1 = String(vals[1]);
-    const rest = vals.slice(2, 7) as Years;
+    const rest = vals.slice(HA_FIRST_COL, HA_FIRST_COL + width);
     const hasData = rest.some((v) => v !== "");
 
     if (
@@ -327,17 +478,25 @@ export function parseHaPartRows(partIdx: number, rows: Rows): ParsedHaPart {
     if (c0 === "" && c1 === "" && items.length > 0) {
       // continuation row: extra values of the previous item, e.g. "12 (3)"
       const prev = items[items.length - 1];
-      const years = [...prev.years] as Years;
-      for (let yi = 0; yi < 5; yi++) {
-        if (rest[yi] !== "") years[yi] = years[yi] !== "" ? `${years[yi]} (${rest[yi]})` : rest[yi];
-      }
-      prev.years = years;
+      const values = { ...prev.values };
+      years.forEach((y, i) => {
+        const add = rest[i];
+        if (add === "") return;
+        const old = values[y] ?? "";
+        values[y] = old !== "" ? `${old} (${add})` : add;
+      });
+      prev.values = values;
       continue;
     }
 
     if (c0 === "" && c1 !== "" && items.length > 0) {
       const base = parentMetric || items[items.length - 1].name;
-      items.push({ secId: localSec(currSecName), name: `${base} (${c1})`, target: c1, years: rest });
+      items.push({
+        secId: localSec(currSecName),
+        name: `${base} (${c1})`,
+        target: c1,
+        values: valuesOf(rest),
+      });
       continue;
     }
 
@@ -358,23 +517,31 @@ export function parseHaPartRows(partIdx: number, rows: Rows): ParsedHaPart {
       } else {
         parentMetric = cleanC0;
       }
-      items.push({ secId: localSec(currSecName), name: disp, target: c1 || "-", years: rest });
+      items.push({ secId: localSec(currSecName), name: disp, target: c1 || "-", values: valuesOf(rest) });
     }
   }
-  return { partIdx, sections, items };
+
+  if (allYears.size === 0) {
+    issue(
+      "error",
+      undefined,
+      "ไม่พบหัวตารางปีของชีต HA นี้ (เช่น ข้อมูล/ตัวชี้วัด | เป้าหมาย | ปี 2566 | … | ปี 2570) จึงไม่ได้นำเข้าชีตนี้",
+    );
+    return null;
+  }
+  // Every item holds every year of the sheet ("" = no value under its header).
+  const partYears = [...allYears].sort();
+  for (const it of items) {
+    it.values = Object.fromEntries(partYears.map((y): [FiscalYear, Cell] => [y, it.values[y] ?? ""]));
+  }
+  return { partIdx, years: partYears, sections, items };
 }
 
-/** Whether a sheet looks like an HA part table (name "HA-Part n" or a header with ตัวชี้วัด + 2565..2567). */
+/** Whether a sheet looks like an HA part table (name "HA-Part n" or a year header in the first 15 rows). */
 export function isHaSheet(sheetName: string, rows: Rows): boolean {
   if (/HA[\s_-]*Part\s*[1-4]/i.test(sheetName)) return true;
   for (let r = 0; r < Math.min(rows.length, 15); r++) {
-    const joined = (rows[r] || []).map((v) => String(v || "")).join(" ");
-    if (
-      joined.includes("ตัวชี้วัด") &&
-      (joined.includes("2565") || joined.includes("2566") || joined.includes("2567"))
-    ) {
-      return true;
-    }
+    if (readHaHeader(rows, r)) return true;
   }
   return false;
 }
@@ -392,7 +559,7 @@ export function hasGoalKpiRows(rows: Rows): boolean {
   return false;
 }
 
-/** Whether a sheet is the strategy-format 2569 KPI sheet ("ยุทธศาสตร์ที่" rows, or a flat Q1..Q4 + สรุปผล table). */
+/** Whether a sheet is a strategy-format KPI sheet ("ยุทธศาสตร์ที่" rows, or a flat Q1..Q4 + สรุปผล table). */
 export function hasStrategyRows(rows: Rows): boolean {
   if (rows.some((r) => looseText(r?.[0]).startsWith("ยุทธศาสตร์ที่"))) return true;
   const hasHeader = rows.slice(0, 10).some((r) => {
@@ -407,98 +574,118 @@ function partLabel(partIdx: number): string {
   return (PART_NAMES[partIdx] || "").split(":")[0];
 }
 
+const NO_KPI_YEAR = "ไม่พบปีงบประมาณของชีตนี้ กรุณาใส่ปีในชื่อชีต เช่น ผลงาน ปี 2570";
+
 /**
  * Routes every sheet to its parser like the HTML importer did: strategy
- * format -> KPI 2569; HA table -> one HA part; Goal format -> KPI 2568
- * (a Goal-format 2569 sheet is skipped when the batch also has a
- * strategy-format sheet). When a block appears twice, the last sheet wins
- * (with a warning). Issues from readUploadedFiles are not included; merge
- * them before previewImport (or use parseUploadedFiles).
+ * format -> a KPI year; HA table -> one HA part; Goal format -> a KPI
+ * year. The year of a KPI sheet comes from its name, the Goal row or a
+ * title row (none = "error" issue, sheet not used). Two sheets of the
+ * same year: a strategy-format sheet wins over a Goal-format one,
+ * otherwise the last sheet wins (both with a warning). The same for HA
+ * parts. Issues from readUploadedFiles are not included; merge them
+ * before previewImport (or use parseUploadedFiles).
  */
 export function parseSheets(sheets: SheetGrid[]): ImportParseResult {
-  const result: ImportParseResult = { haParts: [], issues: [], skippedSheets: [] };
+  const result: ImportParseResult = { kpiYears: [], haParts: [], issues: [], skippedSheets: [] };
   const issues = result.issues;
-  const haByPart = new Map<number, ParsedHaPart>();
-  /** Block key -> the sheet that supplied it and that sheet's row issues (last sheet wins). */
-  const blocks = new Map<string, { sheetName: string; issues: ImportIssue[] }>();
-  const batchHasStrat69 = sheets.some((s) => hasStrategyRows(s.rows));
+  const haByPart = new Map<number, { part: ParsedHaPart; sheetName: string; issues: ImportIssue[] }>();
+  const kpiByYear = new Map<FiscalYear, { block: ParsedKpiYear; sheetName: string; issues: ImportIssue[] }>();
 
   const warn = (sh: SheetGrid, message: string) =>
     issues.push({ level: "warning", fileName: sh.fileName, sheetName: sh.sheetName, message });
   const skip = (sh: SheetGrid) =>
     result.skippedSheets.push({ fileName: sh.fileName, sheetName: sh.sheetName });
-  const claim = (sh: SheetGrid, block: string, label: string, sheetIssues: ImportIssue[] = []) => {
-    const prev = blocks.get(block);
-    if (prev) warn(sh, `พบ ${label} ซ้ำ ใช้ข้อมูลจากชีตนี้แทนชีต "${prev.sheetName}"`);
-    blocks.set(block, { sheetName: sh.sheetName, issues: sheetIssues });
+
+  const claimKpi = (sh: SheetGrid, block: ParsedKpiYear, sheetIssues: ImportIssue[]) => {
+    const prev = kpiByYear.get(block.year);
+    if (prev) {
+      if (prev.block.format === "strategy" && block.format === "goal") {
+        warn(
+          sh,
+          `พบ KPI ปี ${block.year} ซ้ำ ใช้ชีต "${prev.sheetName}" (รูปแบบยุทธศาสตร์) แทนชีตนี้ (รูปแบบ Goal)`,
+        );
+        skip(sh);
+        return;
+      }
+      warn(sh, `พบ KPI ปี ${block.year} ซ้ำ ใช้ข้อมูลจากชีตนี้แทนชีต "${prev.sheetName}"`);
+    }
+    kpiByYear.set(block.year, { block, sheetName: sh.sheetName, issues: sheetIssues });
   };
 
   for (const sh of sheets) {
     const { rows, sheetName } = sh;
-    const ctx: SheetCtx = { fileName: sh.fileName, sheetName, issues };
     if (!rows.length) {
       skip(sh);
       continue;
     }
+    const sheetIssues: ImportIssue[] = [];
+    const ctx: SheetCtx = { fileName: sh.fileName, sheetName, issues: sheetIssues };
+    const yearError = () =>
+      issues.push({ level: "error", fileName: sh.fileName, sheetName, message: NO_KPI_YEAR });
 
     if (hasStrategyRows(rows)) {
-      const sheetIssues: ImportIssue[] = [];
-      const parsed = parseStratKpi2569Sheet(rows, { ...ctx, issues: sheetIssues });
-      if (parsed.kpis.length > 0) {
-        claim(sh, "kpi2569", "KPI ปี 2569", sheetIssues);
-        result.kpi2569 = parsed;
-      } else {
-        warn(sh, "ชีตนี้เป็นรูปแบบ KPI ปี 2569 แต่ไม่พบแถวตัวชี้วัด (รหัส K)");
-        skip(sh);
-      }
-    } else if (isHaSheet(sheetName, rows)) {
-      const partIdx = detectHaPartIdx(sheetName, rows);
-      const parsed = parseHaPartRows(partIdx, rows);
-      if (parsed.items.length > 0) {
-        claim(sh, `ha${partIdx}`, `มาตรฐาน HA ${partLabel(partIdx)}`);
-        haByPart.set(partIdx, parsed);
-      } else {
-        warn(sh, "ชีตนี้เป็นรูปแบบตาราง HA แต่ไม่พบรายการตัวชี้วัด");
-        skip(sh);
-      }
-    } else if (hasGoalKpiRows(rows)) {
-      const sheetIssues: ImportIssue[] = [];
-      const parsed = parseGoalKpiSheet(rows, { ...ctx, issues: sheetIssues });
-      const is2569 = sheetName.includes("2569") || parsed.detectedYear === "2569";
-      if (is2569 && batchHasStrat69) {
-        // Goal-format 2569 draft; the strategy-format 2569 sheet in this batch is authoritative.
+      const body = parseStrategyKpiSheet(rows, ctx);
+      if (body.kpis.length === 0) {
+        warn(sh, "ชีตนี้เป็นรูปแบบ KPI ยุทธศาสตร์ แต่ไม่พบแถวตัวชี้วัด (รหัส K)");
         skip(sh);
         continue;
       }
-      if (parsed.kpis.length > 0) {
-        if (is2569) {
-          sheetIssues.unshift({
-            level: "warning",
-            fileName: sh.fileName,
-            sheetName,
-            message: "ชีตนี้ดูเป็นของปี 2569 แต่เป็นรูปแบบ Goal ระบบจะนำไปแทนข้อมูล KPI ปี 2568 โปรดตรวจสอบ",
-          });
-        }
-        claim(sh, "kpi2568", "KPI ปี 2568", sheetIssues);
-        const { goals68, kpis, summary } = parsed;
-        result.kpi2568 = { goals68, kpis, summary };
-      } else {
-        skip(sh);
+      const year = yearFromSheetName(sheetName) ?? yearFromTitleRows(rows);
+      if (!year) {
+        yearError();
+        continue;
       }
+      claimKpi(sh, { year, format: "strategy", ...body }, sheetIssues);
+    } else if (isHaSheet(sheetName, rows)) {
+      const partIdx = detectHaPartIdx(sheetName, rows);
+      const parsed = parseHaPartRows(partIdx, rows, ctx);
+      if (!parsed) {
+        // The "no year header" error is in sheetIssues.
+        issues.push(...sheetIssues);
+        continue;
+      }
+      if (parsed.items.length === 0) {
+        warn(sh, "ชีตนี้เป็นรูปแบบตาราง HA แต่ไม่พบรายการตัวชี้วัด");
+        skip(sh);
+        continue;
+      }
+      const prev = haByPart.get(partIdx);
+      if (prev) {
+        warn(sh, `พบ มาตรฐาน HA ${partLabel(partIdx)} ซ้ำ ใช้ข้อมูลจากชีตนี้แทนชีต "${prev.sheetName}"`);
+      }
+      haByPart.set(partIdx, { part: parsed, sheetName, issues: sheetIssues });
+    } else if (hasGoalKpiRows(rows)) {
+      const { detectedYear, ...body } = parseGoalKpiSheet(rows, ctx);
+      if (body.kpis.length === 0) {
+        skip(sh);
+        continue;
+      }
+      const year = yearFromSheetName(sheetName) ?? (detectedYear || null) ?? yearFromTitleRows(rows);
+      if (!year) {
+        yearError();
+        continue;
+      }
+      claimKpi(sh, { year, format: "goal", ...body }, sheetIssues);
     } else {
       skip(sh);
     }
   }
 
-  for (const b of blocks.values()) issues.push(...b.issues);
-  result.haParts = [...haByPart.values()].sort((a, b) => a.partIdx - b.partIdx);
+  for (const b of kpiByYear.values()) issues.push(...b.issues);
+  for (const b of haByPart.values()) issues.push(...b.issues);
+  result.kpiYears = [...kpiByYear.values()]
+    .map((b) => b.block)
+    .sort((a, b) => Number(a.year) - Number(b.year));
+  result.haParts = [...haByPart.values()].map((b) => b.part).sort((a, b) => a.partIdx - b.partIdx);
 
-  if (!result.kpi2569 && !result.kpi2568 && result.haParts.length === 0 && sheets.length > 0) {
+  const nothing = result.kpiYears.length === 0 && result.haParts.length === 0;
+  if (nothing && sheets.length > 0 && !issues.some((i) => i.level === "error")) {
     issues.push({
       level: "error",
       fileName: [...new Set(sheets.map((s) => s.fileName))].join(", "),
       message:
-        "ไม่พบข้อมูลที่ตรงรูปแบบ: ต้องเป็นตาราง KPI ยุทธศาสตร์ (Q1–Q4, สรุปผล) หรือตารางมาตรฐาน HA (ปี 2565–2569)",
+        "ไม่พบข้อมูลที่ตรงรูปแบบ: ต้องเป็นตาราง KPI ยุทธศาสตร์ (Q1–Q4, สรุปผล) หรือตารางมาตรฐาน HA (มีหัวตาราง ปี 25xx)",
     });
   }
   return result;

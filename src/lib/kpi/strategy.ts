@@ -8,8 +8,9 @@ import { getActiveVersion } from "@/lib/kpi/strategy-store";
 import type { StrategyDashboardData } from "@/lib/kpi/strategy-types";
 
 /**
- * "ยุทธศาสตร์ & HA" (/strategy) — strategic KPIs 2568–2569 and HA
- * Part I–IV indicators 2565–2569. Aggregates only.
+ * "ยุทธศาสตร์ & HA" (/strategy) — strategic KPIs and HA Part I–IV
+ * indicators, one block / column per fiscal year (years come from the
+ * data). Aggregates only.
  *
  * Source: the active version imported by an admin (PostgreSQL
  * erp.strategy_dataset, see ./strategy-store.ts and

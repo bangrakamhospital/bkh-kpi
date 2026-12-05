@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Maximize2 } from "lucide-react";
-import type { Kpi, StrategyDashboardData } from "@/lib/kpi/strategy-types";
+import type { FiscalYear, Kpi, KpiYear, StrategyDashboardData } from "@/lib/kpi/strategy-types";
 import { fmtCell, fmtTarget, parseNum } from "@/lib/kpi/strategy-format";
 import { ExcelDownloadButton, type ExcelExport } from "@/components/kpi/overview/ExcelDownloadButton";
 import { KpiQuarterChart, StackedBarList } from "./BarCharts";
@@ -30,11 +30,10 @@ import {
   thRightClass,
 } from "./ui";
 
-export type KpiYear = "2569" | "2568";
-
 /** KPI tab state; owned by StrategyDashboard so other tabs can preset it. */
 export interface KpiFilters {
-  year: KpiYear;
+  /** Fiscal year shown; "" (or a year no longer in the data) = the latest KPI year. */
+  year: FiscalYear;
   /** Group index as string, or "all". */
   group: string;
   /** "all" | "1" (pass) | "0" (fail). */
@@ -47,7 +46,7 @@ export interface KpiFilters {
 }
 
 export const DEFAULT_KPI_FILTERS: KpiFilters = {
-  year: "2569",
+  year: "",
   group: "all",
   status: "all",
   owner: "all",
@@ -55,7 +54,6 @@ export const DEFAULT_KPI_FILTERS: KpiFilters = {
   selectedIdx: 0,
 };
 
-const YEARS: KpiYear[] = ["2569", "2568"];
 const STATUS_OPTIONS = [
   { value: "all", label: "ทั้งหมด" },
   { value: "1", label: "ผ่านเกณฑ์" },
@@ -65,8 +63,13 @@ const STATUS_OPTIONS = [
 const OWNER_CHART_LIMIT = 9;
 const OWNER_LABEL_MAX = 22;
 
-export function kpiListOf(data: StrategyDashboardData, year: KpiYear): Kpi[] {
-  return year === "2569" ? data.kpi2569 : data.kpi2568;
+/** The KPI year block for `year`, falling back to the latest year (null when there is none). */
+export function resolveKpiYear(data: StrategyDashboardData, year: FiscalYear): KpiYear | null {
+  return data.kpiYears.find((y) => y.year === year) ?? data.kpiYears[data.kpiYears.length - 1] ?? null;
+}
+
+export function kpiListOf(data: StrategyDashboardData, year: FiscalYear): Kpi[] {
+  return resolveKpiYear(data, year)?.kpis ?? [];
 }
 
 function matches(k: Kpi, f: KpiFilters, q: string): boolean {
@@ -119,12 +122,42 @@ export function KpiView({
   filters: KpiFilters;
   onFiltersChange: (next: KpiFilters) => void;
 }) {
+  const kpiYear = resolveKpiYear(data, filters.year);
+  if (!kpiYear) {
+    return (
+      <Card title="KPI ยุทธศาสตร์ รพ.">
+        <EmptyState
+          title="ยังไม่มีข้อมูล KPI ยุทธศาสตร์ในระบบ"
+          hint="ผู้ดูแลระบบนำเข้าไฟล์ผลงาน KPI ได้จากปุ่ม “นำเข้าไฟล์อัปเดตข้อมูล” ด้านบน (ชื่อชีตต้องระบุปี เช่น “ผลงาน ปี 2570”)"
+        />
+      </Card>
+    );
+  }
+  return (
+    <KpiYearView data={data} kpiYear={kpiYear} filters={filters} onFiltersChange={onFiltersChange} />
+  );
+}
+
+function KpiYearView({
+  data,
+  kpiYear,
+  filters,
+  onFiltersChange,
+}: {
+  data: StrategyDashboardData;
+  kpiYear: KpiYear;
+  filters: KpiFilters;
+  onFiltersChange: (next: KpiFilters) => void;
+}) {
   const [detail, setDetail] = useState<Kpi | null>(null);
   const set = (patch: Partial<KpiFilters>) => onFiltersChange({ ...filters, ...patch });
 
-  const is69 = filters.year === "2569";
-  const list = kpiListOf(data, filters.year);
-  const groups = is69 ? data.strat69 : data.goals68;
+  const year = kpiYear.year;
+  const isStrategy = kpiYear.format === "strategy";
+  const list = kpiYear.kpis;
+  const groups = kpiYear.groups;
+  /** Newest first. */
+  const years = [...data.kpiYears].reverse();
   const owners = [...new Set(list.map((k) => k.owner))].sort((a, b) => a.localeCompare(b, "th"));
 
   const q = filters.search.trim().toLowerCase();
@@ -145,9 +178,9 @@ export function KpiView({
 
   const filterNote = `ตามตัวกรองที่เลือก (${filtered.length} จาก ${list.length} ข้อ)`;
   const ownerExcel: ExcelExport = {
-    fileName: `strategy-kpi-by-owner-${filters.year}`,
-    title: `ผลการดำเนินงานจำแนกตามผู้รับผิดชอบ ปี ${filters.year}`,
-    subtitle: `ปี ${filters.year} · แหล่งข้อมูล ไฟล์ KPI รพ. ติดตาม · ${filterNote}`,
+    fileName: `strategy-kpi-by-owner-${year}`,
+    title: `ผลการดำเนินงานจำแนกตามผู้รับผิดชอบ ปี ${year}`,
+    subtitle: `ปี ${year} · แหล่งข้อมูล ไฟล์ KPI รพ. ติดตาม · ${filterNote}`,
     sheetName: "ตามผู้รับผิดชอบ",
     columns: [
       { header: "ผู้รับผิดชอบ / หน่วยงาน" },
@@ -160,15 +193,15 @@ export function KpiView({
     footer: [["รวม", filtered.length, pass, fail, filtered.length ? (pass / filtered.length) * 100 : null]],
   };
   const kpiExcel: ExcelExport = {
-    fileName: `strategy-kpi-${filters.year}`,
-    title: `ตารางติดตามตัวชี้วัดยุทธศาสตร์ ปีงบประมาณ ${filters.year}`,
-    subtitle: `ปี ${filters.year} · แหล่งข้อมูล ไฟล์ KPI รพ. ติดตาม · ${filterNote}`,
-    sheetName: `KPI ปี ${filters.year}`,
+    fileName: `strategy-kpi-${year}`,
+    title: `ตารางติดตามตัวชี้วัดยุทธศาสตร์ ปีงบประมาณ ${year}`,
+    subtitle: `ปี ${year} · แหล่งข้อมูล ไฟล์ KPI รพ. ติดตาม · ${filterNote}`,
+    sheetName: `KPI ปี ${year}`,
     columns: [
       { header: "รหัส" },
       { header: "ตัวชี้วัด" },
-      { header: is69 ? "ยุทธศาสตร์" : "Goal" },
-      ...(is69 ? [] : [{ header: "วัตถุประสงค์" }]),
+      { header: isStrategy ? "ยุทธศาสตร์" : "Goal" },
+      ...(isStrategy ? [] : [{ header: "วัตถุประสงค์" }]),
       { header: "เกณฑ์เป้าหมาย" },
       { header: "Q1" },
       { header: "Q2" },
@@ -181,7 +214,7 @@ export function KpiView({
       k.code,
       k.name,
       k.groupShort,
-      ...(is69 ? [] : [k.objective ?? null]),
+      ...(isStrategy ? [] : [k.objective ?? null]),
       fmtTarget(k.target, k.q),
       ...k.q.map((v) => (v === "" ? null : v)),
       k.status === 1 ? "ผ่าน" : "ไม่ผ่าน",
@@ -198,28 +231,28 @@ export function KpiView({
           <div
             role="group"
             aria-label="เลือกปีงบประมาณ"
-            className="inline-flex w-full overflow-hidden rounded-lg border border-zinc-300 dark:border-zinc-700"
+            className="inline-flex w-full overflow-x-auto rounded-lg border border-zinc-300 dark:border-zinc-700"
           >
-            {YEARS.map((y) => {
-              const on = filters.year === y;
+            {years.map((y) => {
+              const on = y.year === year;
               return (
                 <button
-                  key={y}
+                  key={y.year}
                   type="button"
                   aria-pressed={on}
-                  onClick={() => onFiltersChange({ ...filters, year: y, group: "all", owner: "all", selectedIdx: 0 })}
+                  onClick={() => onFiltersChange({ ...filters, year: y.year, group: "all", owner: "all", selectedIdx: 0 })}
                   className={`flex-1 whitespace-nowrap px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600 ${
                     on ? "bg-brand-700 text-white" : "bg-surface hover:bg-brand-50 dark:hover:bg-brand-900/40"
                   }`}
                 >
-                  ปี {y} ({kpiListOf(data, y).length} ข้อ)
+                  ปี {y.year} ({y.kpis.length} ข้อ)
                 </button>
               );
             })}
           </div>
         </div>
         <SelectField
-          label={is69 ? `ยุทธศาสตร์ (${data.strat69.length} ด้าน)` : "เป้าประสงค์ (Goals ปี 2568)"}
+          label={isStrategy ? `ยุทธศาสตร์ (${groups.length} ด้าน)` : `เป้าประสงค์ (Goals ปี ${year})`}
           value={filters.group}
           onChange={(group) => set({ group })}
           options={[
@@ -254,7 +287,7 @@ export function KpiView({
       </FilterBar>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <StatCard label={`ตัวชี้วัดที่กรองแสดง (ปี ${filters.year})`} value={filtered.length} unit="รายการ" />
+        <StatCard label={`ตัวชี้วัดที่กรองแสดง (ปี ${year})`} value={filtered.length} unit="รายการ" />
         <StatCard tone="pass" label="ผ่านเกณฑ์เป้าหมาย" value={pass} unit={`ข้อ (${pct}%)`} />
         <StatCard tone="fail" label="ไม่ผ่านเกณฑ์เป้าหมาย" value={fail} unit="ข้อ" />
       </div>
@@ -287,12 +320,12 @@ export function KpiView({
               : "ไม่มีรายการที่เลือก"
           }
         >
-          {selected && <KpiQuarterChart kpi={selected} year={filters.year} />}
+          {selected && <KpiQuarterChart kpi={selected} year={year} />}
         </Card>
       </div>
 
       <Card
-        title={`ตารางติดตามตัวชี้วัดยุทธศาสตร์ ปีงบประมาณ ${filters.year}`}
+        title={`ตารางติดตามตัวชี้วัดยุทธศาสตร์ ปีงบประมาณ ${year}`}
         subtitle="แสดงข้อมูลจริงจากไฟล์ KPI รพ ติดตาม • คลิกที่แถวเพื่อแสดงกราฟรายไตรมาส ดับเบิลคลิกหรือกดปุ่มขยายเพื่อดูรายละเอียด"
         action={
           <div className="flex flex-wrap items-center gap-2">
@@ -313,7 +346,7 @@ export function KpiView({
                 <tr>
                   <th scope="col" className={thClass}>รหัส</th>
                   <th scope="col" className={thClass}>ตัวชี้วัด</th>
-                  <th scope="col" className={thClass}>{is69 ? "ยุทธศาสตร์" : "Goal / วัตถุประสงค์"}</th>
+                  <th scope="col" className={thClass}>{isStrategy ? "ยุทธศาสตร์" : "Goal / วัตถุประสงค์"}</th>
                   <th scope="col" className={thClass}>เกณฑ์เป้าหมาย</th>
                   <th scope="col" className={thRightClass}>Q1</th>
                   <th scope="col" className={thRightClass}>Q2</th>
@@ -361,7 +394,7 @@ export function KpiView({
                       </td>
                       <td className={`${tdClass} font-semibold`}>{k.name}</td>
                       <td className={tdClass}>
-                        {is69 ? (
+                        {isStrategy ? (
                           <span className="whitespace-nowrap">{k.groupShort}</span>
                         ) : (
                           <>
@@ -387,7 +420,7 @@ export function KpiView({
         )}
       </Card>
 
-      <KpiDetailDialog kpi={detail} year={filters.year} onClose={() => setDetail(null)} />
+      <KpiDetailDialog kpi={detail} year={year} onClose={() => setDetail(null)} />
     </div>
   );
 }

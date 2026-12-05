@@ -3,15 +3,19 @@
 import { useMemo, useState } from "react";
 import type {
   Cell,
+  FiscalYear,
   HaItem,
   StrategyDashboardData,
 } from "@/lib/kpi/strategy-types";
 import {
   fmtCell,
   fmtTarget,
-  hasValue2569,
+  haCell,
+  hasHaValue,
   parseNum,
   parseTargetLine,
+  visibleHaYears,
+  yearRange,
 } from "@/lib/kpi/strategy-format";
 import {
   ExcelDownloadButton,
@@ -26,8 +30,6 @@ import {
   SelectField,
 } from "@/components/strategy/ui";
 
-const YEAR_LABELS = ["ปี 2565", "ปี 2566", "ปี 2567", "ปี 2568", "ปี 2569"];
-
 const SPOTLIGHT_QUERIES = [
   { label: "บรรลุ KPI ยุทธศาสตร์ (I-2)", match: "แผนยุทธศาสตร์และเข็มมุ่งระดับองค์กร" },
   { label: "ความพึงพอใจ OPD (I-3)", match: "ความพึงพอใจโดยรวมของผู้ป่วยนอก" },
@@ -39,29 +41,42 @@ const SPOTLIGHT_QUERIES = [
   { label: "Unit Cost IPD (IV-87)", match: "Unit cost IPD" },
 ];
 
-const YEAR_FILTER_OPTIONS = [
-  { value: "all", label: "แสดงทั้งหมด (2565–2569)" },
-  { value: "has69", label: "เฉพาะที่มีผลปี 2569 แล้ว" },
-  { value: "wait69", label: "รอรายงานผลปี 2569" },
-];
+/** "Has a value in the latest HA year" filter; labels name that year. */
+function yearFilterOptions(years: readonly FiscalYear[]) {
+  const latest = years[years.length - 1];
+  return [
+    { value: "all", label: years.length ? `แสดงทั้งหมด (${yearRange(years)})` : "แสดงทั้งหมด" },
+    ...(latest
+      ? [
+          { value: "has", label: `เฉพาะที่มีผลปี ${latest} แล้ว` },
+          { value: "wait", label: `รอรายงานผลปี ${latest}` },
+        ]
+      : []),
+  ];
+}
+
+/** Values of an HA item in `years` ("" = no value). */
+function valuesOf(item: HaItem, years: readonly FiscalYear[]): Cell[] {
+  return years.map((y) => haCell(item, y));
+}
 
 const numberFormat = new Intl.NumberFormat("th-TH");
 
 /** Resolve each spotlight keyword to the first HA item that has numeric data. */
-function resolveSpotlights(items: readonly HaItem[]) {
+function resolveSpotlights(items: readonly HaItem[], years: readonly FiscalYear[]) {
   return SPOTLIGHT_QUERIES.flatMap((sq) => {
     const found = items.find(
       (item) =>
         item.name.includes(sq.match) &&
-        item.years.some((v) => parseNum(v) !== null),
+        years.some((y) => parseNum(haCell(item, y)) !== null),
     );
     return found ? [{ label: sq.label, idx: found.idx }] : [];
   });
 }
 
 /** Normalize mixed decimal vs percent series (e.g. 0.98, 0.97, ..., 98.71). */
-function normalizeSeries(years: readonly Cell[]): (number | null)[] {
-  const series = years.map(parseNum);
+function normalizeSeries(values: readonly Cell[]): (number | null)[] {
+  const series = values.map(parseNum);
   const nonNull = series.filter((v): v is number => v !== null);
   if (nonNull.some((v) => v > 20) && nonNull.some((v) => v > 0 && v <= 1)) {
     return series.map((v) =>
@@ -73,7 +88,13 @@ function normalizeSeries(years: readonly Cell[]): (number | null)[] {
 
 export function HaView({ data }: { data: StrategyDashboardData }) {
   const { haItems, haSections, partNames } = data;
-  const spotlights = useMemo(() => resolveSpotlights(haItems), [haItems]);
+  /** Visible HA years (last HA_VISIBLE_YEARS, ascending) and the latest one. */
+  const years = useMemo(() => visibleHaYears(data), [data]);
+  const latestYear = years[years.length - 1] ?? "";
+  const yearLabels = years.map((y) => `ปี ${y}`);
+  const range = yearRange(years);
+  const rangeText = range ? `(พ.ศ. ${range})` : "";
+  const spotlights = useMemo(() => resolveSpotlights(haItems, years), [haItems, years]);
   const [part, setPart] = useState("all");
   const [sec, setSec] = useState("all");
   const [yearFilter, setYearFilter] = useState("all");
@@ -110,48 +131,50 @@ export function HaView({ data }: { data: StrategyDashboardData }) {
     return haItems.filter((item) => {
       if (part !== "all" && String(item.partIdx) !== part) return false;
       if (sec !== "all" && String(item.secId) !== sec) return false;
-      const has69 = hasValue2569(item);
-      if (yearFilter === "has69" && !has69) return false;
-      if (yearFilter === "wait69" && has69) return false;
+      if (yearFilter !== "all" && latestYear) {
+        const has = hasHaValue(item, latestYear);
+        if (yearFilter === "has" && !has) return false;
+        if (yearFilter === "wait" && has) return false;
+      }
       if (q) {
         const hay = `${item.secName} ${item.name} ${item.target}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [haItems, part, sec, yearFilter, query]);
+  }, [haItems, part, sec, yearFilter, query, latestYear]);
 
   const selected =
     haItems.find((i) => i.idx === selectedIdx) ?? filtered[0] ?? null;
 
   const chart = useMemo(() => {
     if (!selected) return null;
-    const series = normalizeSeries(selected.years);
+    const series = normalizeSeries(valuesOf(selected, years));
     return {
       series,
       dispTarget: fmtTarget(selected.target, series),
       targetLine: parseTargetLine(selected.target, series),
     };
-  }, [selected]);
+  }, [selected, years]);
 
   const haExcel: ExcelExport = {
-    fileName: "strategy-ha-indicators-2565-2569",
-    title: "เครื่องชี้วัดคุณภาพมาตรฐาน HA (พ.ศ. 2565–2569)",
-    subtitle: `ปี 2565–2569 · แหล่งข้อมูล ไฟล์ HA Part I–IV · ตามตัวกรองที่เลือก (${filtered.length} จาก ${haItems.length} รายการ)`,
+    fileName: `strategy-ha-indicators-${years[0] ?? ""}-${latestYear}`,
+    title: `เครื่องชี้วัดคุณภาพมาตรฐาน HA ${rangeText}`.trim(),
+    subtitle: `ปี ${range} · แหล่งข้อมูล ไฟล์ HA Part I–IV · ตามตัวกรองที่เลือก (${filtered.length} จาก ${haItems.length} รายการ)`,
     sheetName: "HA Part I-IV",
     columns: [
       { header: "Part" },
       { header: "หมวด / ระบบงาน" },
       { header: "ข้อมูล / ตัวชี้วัด" },
       { header: "เป้าหมาย" },
-      ...YEAR_LABELS.map((y) => ({ header: y })),
+      ...yearLabels.map((y) => ({ header: y })),
     ],
     rows: filtered.map((item) => [
       item.partName,
       item.secName,
       item.name,
-      fmtTarget(item.target, [...item.years]),
-      ...item.years.map((v) => (v === "" ? null : v)),
+      fmtTarget(item.target, valuesOf(item, years)),
+      ...valuesOf(item, years).map((v) => (v === "" ? null : v)),
     ]),
     notes: ["ค่าตามที่บันทึกในไฟล์ต้นฉบับ (บางรายการเป็นสัดส่วน 0–1 บางรายการเป็นร้อยละ) หน่วยตามชื่อตัวชี้วัด"],
   };
@@ -182,10 +205,10 @@ export function HaView({ data }: { data: StrategyDashboardData }) {
           options={secOptions}
         />
         <SelectField
-          label="ความครบถ้วนข้อมูลปี 2569"
+          label={latestYear ? `ความครบถ้วนข้อมูลปี ${latestYear}` : "ความครบถ้วนข้อมูล"}
           value={yearFilter}
           onChange={setYearFilter}
-          options={YEAR_FILTER_OPTIONS}
+          options={yearFilterOptions(years)}
         />
         <SearchField
           label="ค้นหาเครื่องชี้วัด HA"
@@ -206,12 +229,12 @@ export function HaView({ data }: { data: StrategyDashboardData }) {
 
       <Card
         title={
-          selected ? selected.name : "กราฟวิเคราะห์แนวโน้ม 5 ปี (พ.ศ. 2565–2569)"
+          selected ? selected.name : `กราฟวิเคราะห์แนวโน้ม ${years.length} ปี ${rangeText}`.trim()
         }
         subtitle={
           selected
             ? `หมวด: ${selected.secName} (${selected.partName}) • ดับเบิลคลิกที่แถวในตารางเพื่อดูรายละเอียดค่าดิบรายปี`
-            : "เลือกตัวชี้วัดสำคัญด้านล่าง หรือคลิกแถวใดก็ได้ในตารางเพื่อพล็อตกราฟ 5 ปี"
+            : `เลือกตัวชี้วัดสำคัญด้านล่าง หรือคลิกแถวใดก็ได้ในตารางเพื่อพล็อตกราฟ ${years.length} ปี`
         }
         action={
           <span className="rounded-full border border-brand-200 bg-brand-50 px-3 py-1 text-xs font-medium text-brand-800 dark:border-brand-800 dark:bg-brand-900/30 dark:text-brand-100">
@@ -243,10 +266,10 @@ export function HaView({ data }: { data: StrategyDashboardData }) {
 
         {chart && (
           <LineChart
-            labels={YEAR_LABELS}
+            labels={yearLabels}
             series={[
               {
-                label: "ผลการดำเนินงาน (พ.ศ. 2565–2569)",
+                label: `ผลการดำเนินงาน ${rangeText}`.trim(),
                 color: "#0f766e",
                 data: chart.series,
                 fill: true,
@@ -256,7 +279,7 @@ export function HaView({ data }: { data: StrategyDashboardData }) {
                     {
                       label: `เกณฑ์เป้าหมาย (${chart.dispTarget})`,
                       color: "#d97706",
-                      data: YEAR_LABELS.map(() => chart.targetLine),
+                      data: yearLabels.map(() => chart.targetLine),
                       dashed: true,
                     },
                   ]
@@ -267,8 +290,8 @@ export function HaView({ data }: { data: StrategyDashboardData }) {
       </Card>
 
       <Card
-        title="ตารางเครื่องชี้วัดคุณภาพมาตรฐาน HA โรงพยาบาลบางระกำ (พ.ศ. 2565–2569)"
-        subtitle="คลิกที่แถวเพื่อดูกราฟแนวโน้ม 5 ปีด้านบน ดับเบิลคลิกเพื่อดูค่ารายปี"
+        title={`ตารางเครื่องชี้วัดคุณภาพมาตรฐาน HA โรงพยาบาลบางระกำ ${rangeText}`.trim()}
+        subtitle={`คลิกที่แถวเพื่อดูกราฟแนวโน้ม ${years.length} ปีด้านบน ดับเบิลคลิกเพื่อดูค่ารายปี`}
         action={
           <div className="flex flex-wrap items-center gap-2">
             {filtered.length > 0 && <ExcelDownloadButton data={haExcel} />}
@@ -292,7 +315,7 @@ export function HaView({ data }: { data: StrategyDashboardData }) {
                   <th className="px-2 py-2 font-medium">หมวด / ระบบงาน</th>
                   <th className="px-2 py-2 font-medium">ข้อมูล / ตัวชี้วัด</th>
                   <th className="px-2 py-2 font-medium">เป้าหมาย</th>
-                  {YEAR_LABELS.map((y) => (
+                  {yearLabels.map((y) => (
                     <th key={y} className="px-2 py-2 text-right font-medium">
                       {y}
                     </th>
@@ -334,13 +357,13 @@ export function HaView({ data }: { data: StrategyDashboardData }) {
                       </td>
                       <td className="px-2 py-2 font-bold">{item.name}</td>
                       <td className="px-2 py-2">
-                        {fmtTarget(item.target, [...item.years])}
+                        {fmtTarget(item.target, valuesOf(item, years))}
                       </td>
-                      {item.years.map((v, i) => (
+                      {valuesOf(item, years).map((v, i) => (
                         <td
-                          key={YEAR_LABELS[i]}
+                          key={years[i]}
                           className={`px-2 py-2 text-right tabular-nums ${
-                            i === 4 ? "font-bold" : ""
+                            i === years.length - 1 ? "font-bold" : ""
                           }`}
                         >
                           {fmtCell(v)}
@@ -362,13 +385,13 @@ export function HaView({ data }: { data: StrategyDashboardData }) {
         title={detail?.name ?? ""}
         meta={
           detail
-            ? `${detail.partName} | เป้าหมาย: ${fmtTarget(detail.target, [...detail.years])}`
+            ? `${detail.partName} | เป้าหมาย: ${fmtTarget(detail.target, valuesOf(detail, years))}`
             : ""
         }
       >
         {detail && (
           <DetailValueGrid
-            items={detail.years.map((v, i) => ({ label: YEAR_LABELS[i], value: fmtCell(v) }))}
+            items={years.map((y) => ({ label: `ปี ${y}`, value: fmtCell(haCell(detail, y)) }))}
           />
         )}
       </DetailDialog>
