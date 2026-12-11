@@ -149,8 +149,13 @@ export interface PhsRow {
   definition: string | null;
   hospital: HospitalResult | null;
   province: ProvinceReport | null;
+  /** Combined: hospital result vs criterion when there is one, else the province's. */
   status: PhsStatus;
   statusSource: PhsStatusSource;
+  /** As the province reports it (pending when the province has no result). Cards/filters use this. */
+  provinceStatus: PhsStatus;
+  /** Hospital result vs the provincial criterion; null without a usable hospital result. */
+  hospitalStatus: PhsStatus | null;
 }
 
 export interface PhsDashboardData {
