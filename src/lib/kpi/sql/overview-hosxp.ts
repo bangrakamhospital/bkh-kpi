@@ -65,7 +65,9 @@ const IS_NEWBORN = `(CASE WHEN i.ipt_admit_type_id IS NULL THEN n.an IS NOT NULL
  * splits it off (see isHomeWard in overview.ts).
  * beds = ward.bedcount (registered beds; = real_bedcount at this site).
  * newborns = rooming-in newborns (see IS_NEWBORN). The TS layer does not
- * count them as bed-occupying in the mother-and-child ward.
+ * count them as bed-occupying, in any ward.
+ * 180-day cutoff, same as bkh-wait (scripts/lib/hosxp.mjs): a few
+ * never-discharged leftovers (2024-07..2025-01, ward NULL) are not current.
  */
 const wards = `
 SELECT
@@ -81,6 +83,7 @@ LEFT JOIN (
   FROM ipt i
   LEFT JOIN ipt_newborn n ON n.an = i.an
   WHERE i.dchdate IS NULL
+    AND i.regdate >= CURDATE() - INTERVAL 180 DAY
   GROUP BY i.ward
 ) c ON c.ward = w.ward
 WHERE w.ward_active = 'Y' OR c.patients > 0
@@ -99,8 +102,8 @@ WHERE w.ward_active = 'Y' OR c.patients > 0
  *   segment = regdate..first move in that move's oward (or ipt.ward when no
  *   move), then each move's nward until the next move / end. FY2569: 502
  *   ward changes, 459 on the admit day (registration corrections).
- * - newborns/newborn_days = rooming-in newborns (IS_NEWBORN); the TS
- *   layer moves them back into patients outside the mother-and-child ward.
+ * - newborns/newborn_days = rooming-in newborns (IS_NEWBORN), kept apart
+ *   from patients/patient_days; never bed-occupying (any ward).
  * - patients = distinct AN with >= 1 counted day in the ward (a transferred
  *   patient counts in each ward).
  * Home ward is NOT filtered here (TS splits it off).

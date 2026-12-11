@@ -53,7 +53,7 @@ export interface WardOccupancy {
   /** bed-days (midnight census, same-day stay = 1) within the range */
   patientDays: number;
   beds: number; // 0 if unknown
-  /** newborns born here sharing the mother's bed — not counted in patients/beds (ตึกแม่และเด็ก only) */
+  /** well newborns born here sharing the mother's bed — not counted in patients/beds (any ward) */
   newbornsRoomingIn: number;
   newbornDaysRoomingIn: number;
 }
@@ -110,6 +110,8 @@ export interface DiseaseGroups {
 
 export interface ServiceOverview {
   range: OverviewRange;
+  /** ISO time HOSxP was read, for a range that includes today (5-min slots); null for past ranges */
+  asOf: string | null;
   cards: OverviewCards;
   hourly: HourlyVisit[]; // always 24 entries, hour 0..23
   wards: WardOccupancy[]; // sorted by patients desc
