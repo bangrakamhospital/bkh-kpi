@@ -49,7 +49,7 @@ export async function ServiceOverview({
 
   return (
     <div className="space-y-4">
-      <RangePicker range={data.range} />
+      <RangePicker range={data.range} asOf={data.asOf} />
       <StatCards cards={data.cards} range={data.range} />
       <HourlyChart hourly={data.hourly} range={data.range} />
       <WardDonut wards={data.wards} range={data.range} asOf={data.asOf} />

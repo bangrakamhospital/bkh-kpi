@@ -14,3 +14,6 @@ export const chipClass = "inline-flex items-center rounded-full px-2 py-0.5 text
 export const subClass = "block text-xs font-normal text-zinc-600 dark:text-zinc-400";
 /** Muted note text colour. */
 export const mutedClass = "text-zinc-600 dark:text-zinc-400";
+/** Secondary button in a toolbar (text-xs, same height as the range picker controls). */
+export const toolbarButtonClass =
+  "inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-300 bg-surface px-3 py-1.5 text-xs font-medium hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:opacity-60 dark:border-zinc-700 dark:hover:bg-brand-900/40";
