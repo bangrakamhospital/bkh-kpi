@@ -1,0 +1,149 @@
+import type { LucideIcon } from "lucide-react";
+import { CheckCircle2, Clock3, ListChecks, Percent, XCircle } from "lucide-react";
+import { EXCELLENCE_LABELS, EXCELLENCE_ORDER } from "@/lib/kpi/phs/registry";
+import type { PhsRow } from "@/lib/kpi/phs/types";
+
+interface Tally {
+  total: number;
+  pass: number;
+  fail: number;
+  pending: number;
+}
+
+function tally(rows: readonly PhsRow[]): Tally {
+  const t: Tally = { total: rows.length, pass: 0, fail: 0, pending: 0 };
+  for (const r of rows) t[r.status] += 1;
+  return t;
+}
+
+/** ร้อยละความสำเร็จ = ผ่าน / ทั้งหมด (same rule as the provincial site). */
+function successPct(t: Tally): string {
+  return t.total > 0 ? ((t.pass / t.total) * 100).toFixed(1) : "0.0";
+}
+
+function Card({
+  title,
+  value,
+  sub,
+  Icon,
+  tone,
+}: {
+  title: string;
+  value: string;
+  sub: string;
+  Icon: LucideIcon;
+  tone: string;
+}) {
+  return (
+    <div className="min-w-0 rounded-xl border border-zinc-200 bg-surface p-4 shadow-sm dark:border-zinc-800">
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-sm font-medium text-zinc-600 dark:text-zinc-400">{title}</p>
+        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${tone}`}>
+          <Icon aria-hidden="true" className="h-5 w-5" />
+        </span>
+      </div>
+      {/* text-2xl: the one allowed exception (headline numbers of this page). */}
+      <p className="mt-1 text-2xl font-bold tabular-nums text-zinc-950 dark:text-zinc-50">{value}</p>
+      <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{sub}</p>
+    </div>
+  );
+}
+
+export function PhsSummaryCards({ rows }: { rows: readonly PhsRow[] }) {
+  const t = tally(rows);
+  const byHospital = rows.filter((r) => r.statusSource === "hospital").length;
+  return (
+    <section aria-label="สรุปผลตัวชี้วัด" className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
+      <Card
+        title="ตัวชี้วัดที่เกี่ยวข้อง"
+        value={String(t.total)}
+        sub={`มีผล รพ. จาก HOSxP ${byHospital} ตัว`}
+        Icon={ListChecks}
+        tone="bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300"
+      />
+      <Card
+        title="ผ่านเกณฑ์"
+        value={String(t.pass)}
+        sub="ตามผล รพ. ถ้ามี ไม่มีใช้ผลจังหวัด"
+        Icon={CheckCircle2}
+        tone="bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+      />
+      <Card
+        title="ไม่ผ่านเกณฑ์"
+        value={String(t.fail)}
+        sub="ตามผล รพ. ถ้ามี ไม่มีใช้ผลจังหวัด"
+        Icon={XCircle}
+        tone="bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300"
+      />
+      <Card
+        title="รอประเมิน"
+        value={String(t.pending)}
+        sub="ยังไม่มีผลทั้ง รพ. และจังหวัด"
+        Icon={Clock3}
+        tone="bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300"
+      />
+      <Card
+        title="ร้อยละความสำเร็จ"
+        value={`${successPct(t)}%`}
+        sub="ผ่าน ÷ ตัวชี้วัดทั้งหมด"
+        Icon={Percent}
+        tone="bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300"
+      />
+    </section>
+  );
+}
+
+function ExcellenceCard({ title, t }: { title: string; t: Tally }) {
+  return (
+    <div className="min-w-0 rounded-xl border border-zinc-200 bg-surface p-3 shadow-sm dark:border-zinc-800">
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">{title}</p>
+        <p className="text-sm font-bold tabular-nums text-brand-700 dark:text-brand-300">{successPct(t)}%</p>
+      </div>
+      <div
+        className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800"
+        role="presentation"
+      >
+        <div className="h-full bg-emerald-500" style={{ width: `${successPct(t)}%` }} />
+      </div>
+      <dl className="mt-2 grid grid-cols-4 gap-1 text-xs">
+        <div>
+          <dt className="text-zinc-600 dark:text-zinc-400">ทั้งหมด</dt>
+          <dd className="font-semibold tabular-nums">{t.total}</dd>
+        </div>
+        <div>
+          <dt className="text-zinc-600 dark:text-zinc-400">ผ่าน</dt>
+          <dd className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{t.pass}</dd>
+        </div>
+        <div>
+          <dt className="text-zinc-600 dark:text-zinc-400">ไม่ผ่าน</dt>
+          <dd className="font-semibold tabular-nums text-red-700 dark:text-red-400">{t.fail}</dd>
+        </div>
+        <div>
+          <dt className="text-zinc-600 dark:text-zinc-400">รอ</dt>
+          <dd className="font-semibold tabular-nums text-amber-700 dark:text-amber-400">{t.pending}</dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
+
+export function PhsExcellenceSummary({ rows }: { rows: readonly PhsRow[] }) {
+  return (
+    <section aria-labelledby="phs-excellence" className="space-y-2">
+      <h2 id="phs-excellence" className="text-base font-semibold">
+        สรุปผลการดำเนินงานตามยุทธศาสตร์ (5 Excellence)
+      </h2>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {EXCELLENCE_ORDER.map((code) => (
+          <ExcellenceCard
+            key={code}
+            title={EXCELLENCE_LABELS[code]}
+            t={tally(rows.filter((r) => r.excellence === code))}
+          />
+        ))}
+        <ExcellenceCard title="รวมทั้งหมด" t={tally(rows)} />
+      </div>
+    </section>
+  );
+}
