@@ -3,6 +3,7 @@ import { formatNumber } from "../format";
 import { ExcelDownloadButton } from "./ExcelDownloadButton";
 import { periodFileSuffix, periodSubtitle } from "./export-utils";
 import {
+  footClass,
   tableClass,
   tdClass,
   tdRightClass,
@@ -34,6 +35,40 @@ const timeFmt = new Intl.DateTimeFormat("th-TH", {
   hour12: false,
 });
 
+/** Ward order of the bed table on port 84; other wards follow in their data order. */
+const WARD_ORDER = [
+  "ตึกชาย",
+  "ตึกหญิง",
+  "ตึกแม่และเด็ก",
+  "ตึกสูติกรรม(LR)",
+  "Ward ตา",
+  "มินิธัญญารักษ์",
+  "Ward แพทย์แผนไทย",
+];
+const normName = (name: string) => name.replace(/\s+/g, "").toLowerCase();
+const wardRank = (name: string): number => {
+  const i = WARD_ORDER.findIndex((n) => normName(n) === normName(name));
+  return i < 0 ? WARD_ORDER.length : i;
+};
+
+/** Same thresholds and colours as the occupancy badge on port 84. */
+function occupancyBadgeClass(pct: number): string {
+  if (pct >= 100) return "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200";
+  if (pct >= 80) return "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200";
+  return "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200";
+}
+
+function OccupancyBadge({ pct }: { pct: number | null }) {
+  if (pct === null) return <>-</>;
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${occupancyBadgeClass(pct)}`}
+    >
+      {pct1.format(pct)}%
+    </span>
+  );
+}
+
 /** Inclusive day count of an ISO date range. */
 function dayCount(from: string, to: string): number {
   const ms = Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`);
@@ -41,7 +76,7 @@ function dayCount(from: string, to: string): number {
 }
 
 export function WardDonut({
-  wards,
+  wards: wardsRaw,
   range,
   asOf,
 }: {
@@ -50,6 +85,10 @@ export function WardDonut({
   /** HOSxP read time of a range with today (refreshed every 5 min), else null */
   asOf: string | null;
 }) {
+  const wards = wardsRaw
+    .map((w, i) => ({ w, i }))
+    .sort((a, b) => wardRank(a.w.name) - wardRank(b.w.name) || a.i - b.i)
+    .map((x) => x.w);
   const days = dayCount(range.from, range.to);
   const asOfText = asOf ? `ข้อมูล ณ ${timeFmt.format(new Date(asOf))} น.` : null;
   const multiDay = days > 1;
@@ -59,9 +98,19 @@ export function WardDonut({
   const totalDays = wards.reduce((s, w) => s + w.patientDays, 0);
   const totalPatients = wards.reduce((s, w) => s + w.patients, 0);
   const totalBeds = wards.reduce((s, w) => s + w.beds, 0);
-  const nbTotal = wards.reduce((s, w) => s + w.newbornsRoomingIn, 0);
-  const nbDaysTotal = wards.reduce((s, w) => s + w.newbornDaysRoomingIn, 0);
   const avgCensus = totalDays / days;
+  // Beds in use: one day = people in bed now; range = average per day (patient-days / days).
+  const inUse = (w: { patients: number; patientDays: number }) =>
+    multiDay ? round1(w.patientDays / days) : w.patients;
+  const free = (w: { beds: number; patients: number; patientDays: number }) =>
+    w.beds > 0 ? Math.max(round1(w.beds - inUse(w)), 0) : null;
+  const totalInUse = multiDay ? round1(avgCensus) : totalPatients;
+  const totalFree = totalBeds > 0 ? Math.max(round1(totalBeds - totalInUse), 0) : null;
+  const fmtCount = (v: number) => (multiDay ? avg1.format(v) : formatNumber(v));
+  const inUseHeader = multiDay ? "เตียงคนนอน (เฉลี่ย/วัน)" : "เตียงคนนอน";
+  const freeHeader = multiDay ? "เตียงว่าง (เฉลี่ย/วัน)" : "เตียงว่าง";
+  const totalOcc = totalBeds > 0 ? (totalDays / (totalBeds * days)) * 100 : null;
+  const countFormat = multiDay ? "pct" : "int";
   const hasNewbornRow = wards.some((w) => w.newbornsRoomingIn > 0);
 
   const shares = wards.map((w) => (totalDays > 0 ? (w.patientDays / totalDays) * 100 : 0));
@@ -73,7 +122,7 @@ export function WardDonut({
   }));
 
   const centerLabel = multiDay ? "เฉลี่ยคน/วัน" : "คนนอนอยู่";
-  const colCount = multiDay ? 6 : 4;
+  const colCount = 5;
 
   return (
     <section
@@ -99,37 +148,28 @@ export function WardDonut({
               subtitle: `${periodSubtitle(range)} (${formatNumber(days)} วัน)${asOfText ? ` · ${asOfText}` : ""}`,
               columns: [
                 { header: "หอผู้ป่วย" },
-                { header: "ผู้ป่วย (คน)", format: "int" },
-                { header: "วันนอน", format: "int" },
-                { header: "เฉลี่ยคน/วัน", format: "pct" },
-                { header: "เตียง", format: "int" },
-                { header: "ครองเตียง (%)", format: "pct" },
-                { header: "ทารกแรกเกิดอยู่กับแม่ (คน, ไม่คิดเตียง)", format: "int" },
-                { header: "ทารกแรกเกิดอยู่กับแม่ (วันนอน)", format: "int" },
+                { header: "เตียงทั้งหมด", format: "int" },
+                { header: inUseHeader, format: countFormat },
+                { header: freeHeader, format: countFormat },
+                { header: "อัตราครองเตียง (%)", format: "pct" },
               ],
               rows: wards.map((w) => {
                 const o = occ(w);
                 return [
                   w.name,
-                  w.patients,
-                  w.patientDays,
-                  round1(w.patientDays / days),
                   w.beds > 0 ? w.beds : null,
+                  inUse(w),
+                  free(w),
                   o === null ? null : round1(o),
-                  w.newbornsRoomingIn,
-                  w.newbornDaysRoomingIn,
                 ];
               }),
               footer: [
                 [
-                  "รวม",
-                  totalPatients,
-                  totalDays,
-                  round1(avgCensus),
+                  "รวมทั้งโรงพยาบาล",
                   totalBeds > 0 ? totalBeds : null,
-                  totalBeds > 0 ? round1((totalDays / (totalBeds * days)) * 100) : null,
-                  nbTotal,
-                  nbDaysTotal,
+                  totalInUse,
+                  totalFree,
+                  totalOcc === null ? null : round1(totalOcc),
                 ],
               ],
               notes: [
@@ -185,11 +225,10 @@ export function WardDonut({
             <thead className={theadClass}>
               <tr>
                 <th scope="col" className={thClass}>หอผู้ป่วย</th>
-                <th scope="col" className={thRightClass}>คน</th>
-                {multiDay && <th scope="col" className={thRightClass}>วันนอน</th>}
-                {multiDay && <th scope="col" className={thRightClass}>เฉลี่ย/วัน</th>}
-                <th scope="col" className={thRightClass}>เตียง</th>
-                <th scope="col" className={thRightClass}>ครองเตียง%</th>
+                <th scope="col" className={thRightClass}>เตียงทั้งหมด</th>
+                <th scope="col" className={thRightClass}>{inUseHeader}</th>
+                <th scope="col" className={thRightClass}>{freeHeader}</th>
+                <th scope="col" className={thRightClass}>อัตราครองเตียง</th>
               </tr>
             </thead>
             <tbody>
@@ -213,11 +252,14 @@ export function WardDonut({
                         </span>
                       )}
                     </th>
-                    <td className={tdRightClass}>{formatNumber(s.w.patients)}</td>
-                    {multiDay && <td className={tdRightClass}>{formatNumber(s.w.patientDays)}</td>}
-                    {multiDay && <td className={tdRightClass}>{avg1.format(s.w.patientDays / days)}</td>}
                     <td className={tdRightClass}>{s.w.beds > 0 ? formatNumber(s.w.beds) : "-"}</td>
-                    <td className={tdRightClass}>{o === null ? "-" : `${pct1.format(o)}%`}</td>
+                    <td className={tdRightClass}>{fmtCount(inUse(s.w))}</td>
+                    <td className={`${tdRightClass} font-medium`}>
+                      {free(s.w) === null ? "-" : fmtCount(free(s.w) ?? 0)}
+                    </td>
+                    <td className={tdRightClass}>
+                      <OccupancyBadge pct={o} />
+                    </td>
                   </tr>
                 );
               })}
@@ -229,6 +271,19 @@ export function WardDonut({
                 </tr>
               )}
             </tbody>
+            {wards.length > 0 && (
+              <tfoot>
+                <tr className={footClass}>
+                  <th scope="row" className={`${tdClass} text-left font-bold`}>รวมทั้งโรงพยาบาล</th>
+                  <td className={`${tdRightClass} font-bold`}>{totalBeds > 0 ? formatNumber(totalBeds) : "-"}</td>
+                  <td className={`${tdRightClass} font-bold`}>{fmtCount(totalInUse)}</td>
+                  <td className={`${tdRightClass} font-bold`}>{totalFree === null ? "-" : fmtCount(totalFree)}</td>
+                  <td className={`${tdRightClass} font-bold`}>
+                    <OccupancyBadge pct={totalOcc} />
+                  </td>
+                </tr>
+              </tfoot>
+            )}
           </table>
           <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">{FORMULA_NOTE}</p>
           {hasNewbornRow && <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{NEWBORN_NOTE}</p>}
