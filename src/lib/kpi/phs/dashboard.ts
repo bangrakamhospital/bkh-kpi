@@ -25,8 +25,10 @@ import type {
 /**
  * Page data of /hospital: provincial KPI list (stored snapshot, else the
  * FY2569 definitions shipped in the registry) + hospital results.
- * Status of a row = hospital result vs the provincial criterion when the
- * hospital has a result, else the province's own status ("statusSource").
+ * provinceStatus = the province's own status (what the summary cards and the
+ * status filter count, so they match the provincial site); hospitalStatus =
+ * hospital result vs the provincial criterion. status = hospital first, else
+ * province ("statusSource"), shown as the secondary "ตามผล รพ." figures.
  */
 
 /** Snapshot read, cached briefly so a new sync shows up within minutes. */
@@ -53,13 +55,19 @@ export function buildRows(
       const h = hospital?.results[k.id] ?? null;
       const p = province.snapshot?.reports[k.id] ?? null;
       const hospitalUsable = h !== null && h.error === undefined && h.rate !== null;
+      const provinceStatus: PhsRow["provinceStatus"] = p
+        ? (p.status ?? evaluateStatus(k.condition, k.target, p.rate))
+        : "pending";
+      const hospitalStatus: PhsRow["hospitalStatus"] = hospitalUsable
+        ? evaluateStatus(k.condition, k.target, h.rate)
+        : null;
       let status: PhsRow["status"] = "pending";
       let statusSource: PhsRow["statusSource"] = "none";
       if (hospitalUsable) {
-        status = evaluateStatus(k.condition, k.target, h.rate);
+        status = hospitalStatus ?? "pending";
         statusSource = "hospital";
       } else if (p) {
-        status = p.status ?? evaluateStatus(k.condition, k.target, p.rate);
+        status = provinceStatus;
         statusSource = "province";
       }
       return {
@@ -80,6 +88,8 @@ export function buildRows(
         province: p,
         status,
         statusSource,
+        provinceStatus,
+        hospitalStatus,
       };
     });
 }

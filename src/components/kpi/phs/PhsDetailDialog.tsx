@@ -15,7 +15,6 @@ import {
   GROUP_LABELS,
   POPULATION_TITLES,
   STATUS_CHIP,
-  STATUS_SOURCE_LABELS,
 } from "./phs-format";
 
 const cell = (v: number | null | undefined) => formatCount(v);
@@ -88,8 +87,18 @@ export function PhsDetailDialog({
             <div>
               <dt className="font-semibold">สถานะ</dt>
               <dd className="flex flex-wrap items-center gap-1.5">
-                <span className={`${chipClass} ${STATUS_CHIP[row.status]}`}>{STATUS_LABELS[row.status]}</span>
-                {STATUS_SOURCE_LABELS[row.statusSource]}
+                <span className={`${chipClass} ${STATUS_CHIP[row.provinceStatus]}`}>
+                  {STATUS_LABELS[row.provinceStatus]}
+                </span>
+                ตามจังหวัด
+                {row.hospitalStatus && (
+                  <>
+                    · ผล รพ.
+                    <span className={`${chipClass} ${STATUS_CHIP[row.hospitalStatus]}`}>
+                      {STATUS_LABELS[row.hospitalStatus]}
+                    </span>
+                  </>
+                )}
               </dd>
             </div>
             <div>

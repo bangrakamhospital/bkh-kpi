@@ -27,7 +27,6 @@ import {
   POPULATION_LABELS,
   POPULATION_TITLES,
   STATUS_CHIP,
-  STATUS_SOURCE_LABELS,
 } from "./phs-format";
 
 type SourceFilter = "all" | "hospital" | "province";
@@ -66,7 +65,7 @@ export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle }: PhsTa
         (!needle || r.id.toLowerCase().includes(needle) || r.name.toLowerCase().includes(needle)) &&
         (!department || r.department === department) &&
         (!type || r.types.includes(type)) &&
-        (!status || r.status === status) &&
+        (!status || r.provinceStatus === status) &&
         (source === "all" ||
           (source === "hospital" ? r.hospital !== null : r.hospital === null)),
     );
@@ -91,8 +90,8 @@ export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle }: PhsTa
       { header: "ผลอำเภอ (จังหวัด) A" },
       { header: "ผลอำเภอ (จังหวัด) B" },
       { header: "ผลอำเภอ (จังหวัด) อัตรา" },
-      { header: "สถานะ" },
-      { header: "ที่มาของสถานะ" },
+      { header: "สถานะ (จังหวัด)" },
+      { header: "สถานะ (ผล รพ.)" },
     ],
     rows: filtered.map((r) => [
       r.id,
@@ -108,8 +107,8 @@ export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle }: PhsTa
       r.province?.a ?? null,
       r.province?.b ?? null,
       r.province?.rate ?? null,
-      STATUS_LABELS[r.status],
-      STATUS_SOURCE_LABELS[r.statusSource],
+      STATUS_LABELS[r.provinceStatus],
+      r.hospitalStatus ? STATUS_LABELS[r.hospitalStatus] : "",
     ]),
     notes: [
       "ผล รพ. คำนวณจาก HOSxP ของโรงพยาบาล (สะสมตั้งแต่ 1 ต.ค. ถึงวันที่ข้อมูล) ผลอำเภอเป็นค่าที่จังหวัดรายงาน (อ้างอิง)",
@@ -132,7 +131,7 @@ export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle }: PhsTa
         <ExcelDownloadButton data={excel} />
       </div>
       <p className={`mt-1 text-xs ${mutedClass}`}>
-        สถานะคิดจากผล รพ. เทียบเกณฑ์ของจังหวัดเมื่อมีผล รพ. ไม่มีใช้สถานะที่จังหวัดรายงาน (ระบุในคอลัมน์สถานะ)
+        สถานะและการ์ดสรุปนับตามที่จังหวัดรายงาน (ให้ตรงกับเว็บจังหวัด) ส่วน <strong>รพ.:</strong> ใต้สถานะคือผล รพ. เทียบเกณฑ์เดียวกัน
         ป้าย <strong>รพ.</strong> = ผู้รับบริการของโรงพยาบาล, <strong>เขต</strong> = ต.บางระกำ เท่านั้น
       </p>
 
@@ -274,8 +273,17 @@ export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle }: PhsTa
                   )}
                 </td>
                 <td className={tdClass}>
-                  <span className={`${chipClass} ${STATUS_CHIP[r.status]}`}>{STATUS_LABELS[r.status]}</span>
-                  <span className={subClass}>{STATUS_SOURCE_LABELS[r.statusSource]}</span>
+                  <span className={`${chipClass} ${STATUS_CHIP[r.provinceStatus]}`}>
+                    {STATUS_LABELS[r.provinceStatus]}
+                  </span>
+                  {r.hospitalStatus && (
+                    <span className={subClass}>
+                      รพ.:{" "}
+                      <span className={`${chipClass} ${STATUS_CHIP[r.hospitalStatus]}`}>
+                        {STATUS_LABELS[r.hospitalStatus]}
+                      </span>
+                    </span>
+                  )}
                 </td>
                 <td className={tdClass}>
                   <button
