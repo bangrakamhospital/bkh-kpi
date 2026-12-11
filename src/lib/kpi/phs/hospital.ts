@@ -29,8 +29,8 @@ import type { HospitalMonth, HospitalResult, HospitalResults, PhsFormula } from 
 /**
  * Hospital results (HOSxP) of the provincial KPIs on /hospital.
  *  - DMC / HTC / RLU_* / STEMI / CKD5 reuse the screening dashboard loader
- *    (getScreeningKpi, its own "use cache" entry, same numbers as
- *    /hospital/screening)
+ *    (getScreeningKpi, its own "use cache" entry; the same result also feeds
+ *    the extra DM/HT/CX/BR rows and the village links of /hospital)
  *  - STROKE / NEONATAL / REPEAT_* run the SQL of `@/lib/kpi/sql/phs-hosxp`
  *    in this module's "use cache" scope (cacheLife hours; minutes when a
  *    query failed). Invalidate with revalidateTag(PHS_HOSPITAL_CACHE_TAG).
@@ -302,5 +302,6 @@ export async function getPhsHospitalResults(fiscalYear: number): Promise<Hospita
     dataAsOf: own.dataAsOf,
     updatedAt: screening && screening.updatedAt < own.updatedAt ? screening.updatedAt : own.updatedAt,
     results,
+    screening,
   };
 }

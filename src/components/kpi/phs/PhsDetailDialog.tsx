@@ -17,7 +17,10 @@ import {
   STATUS_CHIP,
 } from "./phs-format";
 
-const cell = (v: number | null | undefined) => formatCount(v);
+import { VillageDetailButton } from "../VillageDetailButton";
+import type { VillageLink } from "./screening-links";
+
+const cell =(v: number | null | undefined) => formatCount(v);
 
 /**
  * Popup of one KPI: definitions, hospital vs provincial figures and the
@@ -28,11 +31,14 @@ export function PhsDetailDialog({
   row,
   months,
   dataAsOf,
+  village,
   onClose,
 }: {
   row: PhsRow;
   months: string[];
   dataAsOf: string;
+  /** Village breakdown of the matching screening indicator (loaded on open). */
+  village: VillageLink | null;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -51,7 +57,11 @@ export function PhsDetailDialog({
   return (
     <dialog
       ref={ref}
-      onClose={onClose}
+      // React propagates the nested village dialog's "close" up the tree:
+      // only this dialog's own close unmounts the popup.
+      onClose={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       aria-labelledby="phs-detail-title"
       className="m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden bg-surface p-0 text-left text-foreground backdrop:bg-black/50 backdrop:backdrop-blur-sm open:flex sm:m-auto sm:h-auto sm:max-h-[90vh] sm:w-full sm:max-w-5xl sm:rounded-xl"
     >
@@ -90,7 +100,7 @@ export function PhsDetailDialog({
                 <span className={`${chipClass} ${STATUS_CHIP[row.provinceStatus]}`}>
                   {STATUS_LABELS[row.provinceStatus]}
                 </span>
-                ตามจังหวัด
+                {row.provinceStatus === "pending" ? "จังหวัด (ยังไม่รายงาน)" : "ตามจังหวัด"}
                 {row.hospitalStatus && (
                   <>
                     · ผล รพ.
@@ -130,6 +140,18 @@ export function PhsDetailDialog({
               <dd className="whitespace-pre-line">{row.definition?.split(" | ").join("\n") ?? "-"}</dd>
             </div>
           </dl>
+
+          {village && (
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-brand-200 bg-brand-50/60 p-3 dark:border-brand-800 dark:bg-brand-900/20">
+              <VillageDetailButton {...village} />
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold">รายหมู่บ้าน: {village.title}</h3>
+                <p className={mutedClass}>
+                  ผล รพ. แยกตามหมู่บ้าน (ตัวชี้วัดคัดกรองเดิม ข้อ {village.no}, {village.periodLabel}) โหลดเมื่อกดเปิด
+                </p>
+              </div>
+            </div>
+          )}
 
           <div>
             <h3 className="text-sm font-semibold">รายเดือน ต.ค.–ก.ย.</h3>

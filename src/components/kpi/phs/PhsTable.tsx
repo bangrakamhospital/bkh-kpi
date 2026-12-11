@@ -19,6 +19,7 @@ import {
   trClass,
 } from "../overview/table-styles";
 import { PhsDetailDialog } from "./PhsDetailDialog";
+import type { PhsExtraRow, VillageLink } from "./screening-links";
 import {
   COMPARABILITY_CHIP,
   COMPARABILITY_LABELS,
@@ -45,9 +46,13 @@ export interface PhsTableProps {
   /** "YYYY-MM-DD" hospital data cutoff. */
   dataAsOf: string;
   subtitle: string;
+  /** PHS-KPI id -> village breakdown of the matching screening indicator. */
+  villageLinks: Record<string, VillageLink>;
+  /** Extra hospital KPIs (not PHS-KPI): appended to the Excel export. */
+  extraRows: PhsExtraRow[];
 }
 
-export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle }: PhsTableProps) {
+export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle, villageLinks, extraRows }: PhsTableProps) {
   const [q, setQ] = useState("");
   const [department, setDepartment] = useState("");
   const [type, setType] = useState("");
@@ -65,7 +70,7 @@ export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle }: PhsTa
         (!needle || r.id.toLowerCase().includes(needle) || r.name.toLowerCase().includes(needle)) &&
         (!department || r.department === department) &&
         (!type || r.types.includes(type)) &&
-        (!status || r.provinceStatus === status) &&
+        (!status || r.mainStatus === status) &&
         (source === "all" ||
           (source === "hospital" ? r.hospital !== null : r.hospital === null)),
     );
@@ -90,26 +95,49 @@ export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle }: PhsTa
       { header: "ผลอำเภอ (จังหวัด) A" },
       { header: "ผลอำเภอ (จังหวัด) B" },
       { header: "ผลอำเภอ (จังหวัด) อัตรา" },
+      { header: "สถานะ" },
       { header: "สถานะ (จังหวัด)" },
       { header: "สถานะ (ผล รพ.)" },
     ],
-    rows: filtered.map((r) => [
-      r.id,
-      r.name,
-      EXCELLENCE_LABELS[r.excellence] ?? r.excellence,
-      r.department,
-      r.criteria,
-      r.hospital && !r.hospital.error ? r.hospital.a : null,
-      r.hospital && !r.hospital.error ? r.hospital.b : null,
-      r.hospital && !r.hospital.error && r.hospital.rate !== null ? r.hospital.rate : null,
-      r.population ? POPULATION_TITLES[r.population] : "",
-      COMPARABILITY_LABELS[r.comparability],
-      r.province?.a ?? null,
-      r.province?.b ?? null,
-      r.province?.rate ?? null,
-      STATUS_LABELS[r.provinceStatus],
-      r.hospitalStatus ? STATUS_LABELS[r.hospitalStatus] : "",
-    ]),
+    rows: [
+      ...filtered.map((r) => [
+        r.id,
+        r.name,
+        EXCELLENCE_LABELS[r.excellence] ?? r.excellence,
+        r.department,
+        r.criteria,
+        r.hospital && !r.hospital.error ? r.hospital.a : null,
+        r.hospital && !r.hospital.error ? r.hospital.b : null,
+        r.hospital && !r.hospital.error && r.hospital.rate !== null ? r.hospital.rate : null,
+        r.population ? POPULATION_TITLES[r.population] : "",
+        COMPARABILITY_LABELS[r.comparability],
+        r.province?.a ?? null,
+        r.province?.b ?? null,
+        r.province?.rate ?? null,
+        STATUS_LABELS[r.mainStatus] + (r.mainSource === "hospital" ? " (ผล รพ.)" : ""),
+        STATUS_LABELS[r.provinceStatus],
+        r.hospitalStatus ? STATUS_LABELS[r.hospitalStatus] : "",
+      ]),
+      // Extra hospital KPIs (not PHS-KPI, not in the cards), always listed.
+      ...extraRows.map((r) => [
+        `รพ.${r.no}`,
+        `${r.title} (${r.subtitle}) — ตัวชี้วัดเพิ่มเติมของ รพ. ไม่อยู่ใน PHS-KPI`,
+        "",
+        "",
+        r.criteria,
+        r.error ? null : r.a,
+        r.error ? null : r.b,
+        r.rate,
+        "เขตรับผิดชอบ รพ.",
+        "",
+        null,
+        null,
+        null,
+        `${STATUS_LABELS[r.status]} (ผล รพ.)`,
+        "",
+        STATUS_LABELS[r.status],
+      ]),
+    ],
     notes: [
       "ผล รพ. คำนวณจาก HOSxP ของโรงพยาบาล (สะสมตั้งแต่ 1 ต.ค. ถึงวันที่ข้อมูล) ผลอำเภอเป็นค่าที่จังหวัดรายงาน (อ้างอิง)",
       "เขต = ประชากรเขตรับผิดชอบ รพ. (ต.บางระกำ) ไม่ใช่ทั้งอำเภอ",
@@ -131,7 +159,7 @@ export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle }: PhsTa
         <ExcelDownloadButton data={excel} />
       </div>
       <p className={`mt-1 text-xs ${mutedClass}`}>
-        สถานะและการ์ดสรุปนับตามที่จังหวัดรายงาน (ให้ตรงกับเว็บจังหวัด) ส่วน <strong>รพ.:</strong> ใต้สถานะคือผล รพ. เทียบเกณฑ์เดียวกัน
+        สถานะและการ์ดสรุปนับตามที่จังหวัดรายงาน (ให้ตรงกับเว็บจังหวัด) ตัวที่จังหวัดยังไม่รายงานใช้ผล รพ. ส่วน <strong>รพ.:</strong> ใต้สถานะคือผล รพ. เทียบเกณฑ์เดียวกัน
         ป้าย <strong>รพ.</strong> = ผู้รับบริการของโรงพยาบาล, <strong>เขต</strong> = ต.บางระกำ เท่านั้น
       </p>
 
@@ -273,10 +301,12 @@ export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle }: PhsTa
                   )}
                 </td>
                 <td className={tdClass}>
-                  <span className={`${chipClass} ${STATUS_CHIP[r.provinceStatus]}`}>
-                    {STATUS_LABELS[r.provinceStatus]}
+                  <span className={`${chipClass} ${STATUS_CHIP[r.mainStatus]}`}>
+                    {STATUS_LABELS[r.mainStatus]}
                   </span>
-                  {r.hospitalStatus && (
+                  {r.mainSource === "hospital" ? (
+                    <span className={subClass}>ตามผล รพ. (จังหวัดยังไม่รายงาน)</span>
+                  ) : r.hospitalStatus && (
                     <span className={subClass}>
                       รพ.:{" "}
                       <span className={`${chipClass} ${STATUS_CHIP[r.hospitalStatus]}`}>
@@ -314,6 +344,7 @@ export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle }: PhsTa
           row={openRow}
           months={months}
           dataAsOf={dataAsOf}
+          village={villageLinks[openRow.id] ?? null}
           onClose={() => setOpenId(null)}
         />
       )}
