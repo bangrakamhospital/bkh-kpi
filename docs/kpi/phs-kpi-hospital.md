@@ -6,14 +6,20 @@
 - **ผล รพ. (เรียลไทม์)**: คำนวณจาก HOSxP ของโรงพยาบาล สะสมตั้งแต่ 1 ต.ค. ถึงวันนี้ (ปีงบปัจจุบัน) หรือถึง 30 ก.ย. (ปีที่ปิดแล้ว) cache ระดับชั่วโมง
 - **ผลอำเภอ (จังหวัด, อ้างอิง)**: ค่าที่อำเภอบางระกำรายงานในระบบของจังหวัด server ดึงมาเก็บเป็น snapshot
 
-หน้าคัดกรองเดิม (ScreeningDashboard) ย้ายไปอยู่ที่ `/hospital/screening` เนื้อหาเหมือนเดิม (sub-nav `HospitalSubNav`)
+หน้าคัดกรองเดิมรวมอยู่ในหน้านี้แล้ว (`/hospital/screening` redirect มาที่ `/hospital` พร้อม `?fy=`):
+
+- ตัวเลือกปีงบเดียวคุมทั้งหน้า (ปีงบ 2560 ขึ้นไป ปีก่อน 2569 ไม่มีผลจังหวัดและไม่ดึงข้อมูลจังหวัด)
+- 7 ตัวที่ซ้ำกับ PHS-KPI (07.1=DMC, 07.2=HTC, 11=CKD5, 15.1=STEMI, 26.3–26.5=RLU_*) เปิด "รายหมู่บ้าน" ได้จาก popup ของแถวนั้น
+- 4 ตัวที่ไม่อยู่ใน PHS-KPI (DM, HT, CX, BR) อยู่ในตาราง "ตัวชี้วัดเพิ่มเติมของโรงพยาบาล" ใต้ตาราง PHS-KPI สถานะ = ผล รพ. เทียบเกณฑ์คัดกรองเดิม **ไม่นับ**ในการ์ดสรุปและ Excellence มีปุ่มรายหมู่บ้านในแถว และรวมอยู่ท้ายไฟล์ Excel
+- รายหมู่บ้านใช้ `VillageDetailButton` เดิม ข้อมูลโหลดจาก `/api/kpi/screening/villages` (ต้องล็อกอิน) เมื่อกดเปิดเท่านั้น หน้าไม่รอ query รายหมู่บ้าน
+- ส่วนที่เลิกใช้: แท็บหมวดโรค/ค้นหาของตารางเดิม (ใช้ตัวกรองและช่องค้นหาของตาราง PHS-KPI แทน)
 
 ## ไฟล์
 
 | ส่วน | ไฟล์ |
 |---|---|
-| หน้า | `src/app/hospital/page.tsx`, `src/app/hospital/screening/page.tsx` |
-| UI | `src/components/kpi/phs/*` (PhsDashboard, PhsSummary, PhsTable, PhsDetailDialog, PhsSyncButton, HospitalSubNav, phs-format) |
+| หน้า | `src/app/hospital/page.tsx` (redirect `/hospital/screening` อยู่ใน `next.config.ts`) |
+| UI | `src/components/kpi/phs/*` (PhsDashboard, PhsSummary, PhsTable, PhsDetailDialog, PhsSyncButton, PhsExtraTable, screening-links, phs-format) |
 | ทะเบียนตัวชี้วัด / กลุ่ม A-B-C / นิยาม | `src/lib/kpi/phs/registry.ts` |
 | ผล รพ. | `src/lib/kpi/phs/hospital.ts`, SQL ใหม่ `src/lib/kpi/sql/phs-hosxp.ts` |
 | ข้อมูลจังหวัด | `src/lib/kpi/phs/province-schema.ts` (ตรวจ shape), `province-sync.ts` (ดึง), `province-store.ts` (PostgreSQL) |
@@ -42,7 +48,7 @@
 
 ## นิยามผล รพ. (ระยะ 1)
 
-ตัวที่ใช้โค้ดเดิม (ตัวเลขเท่ากับ `/hospital/screening`):
+ตัวที่ใช้โค้ดเดิม (`getScreeningKpi` ตัวเลขเท่ากับหน้าคัดกรองเดิม):
 
 | KPI | แหล่ง | สรุปนิยาม |
 |---|---|---|

@@ -116,6 +116,7 @@ export async function getPhsDashboard(fiscalYear: number): Promise<PhsDashboardD
   const kpis = province.snapshot?.kpis ?? PHS_FALLBACK_KPIS;
   return {
     fiscalYear,
+    screening: hospital.screening,
     months: fiscalYearRange(fiscalYear).months,
     rows: buildRows(kpis, province, hospital),
     hospital: { dataAsOf: hospital.dataAsOf, updatedAt: hospital.updatedAt },

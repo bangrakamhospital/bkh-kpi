@@ -6,6 +6,8 @@
  * Aggregates only: no field here may ever hold patient or staff identity.
  */
 
+import type { ScreeningKpiResult } from "@/lib/kpi/types";
+
 /** Comparison operator of the provincial criterion. */
 export type PhsCondition = ">=" | ">" | "<" | "<=";
 
@@ -129,6 +131,12 @@ export interface HospitalResults {
   updatedAt: string;
   /** KPI id -> result. */
   results: Record<string, HospitalResult>;
+  /**
+   * Screening result the reused KPIs came from (null when it failed).
+   * Server-side only: the page derives the extra hospital KPIs (DM/HT/CX/BR)
+   * and the village-breakdown links from it; never pass it to the client.
+   */
+  screening: ScreeningKpiResult | null;
 }
 
 /** One row of the page table (registry + province + hospital). */
@@ -166,6 +174,8 @@ export interface PhsRow {
 
 export interface PhsDashboardData {
   fiscalYear: number;
+  /** Screening result of the same fiscal year (server-side only, see HospitalResults). */
+  screening: ScreeningKpiResult | null;
   /** Oct -> Sep "YYYY-MM" of the fiscal year. */
   months: string[];
   rows: PhsRow[];

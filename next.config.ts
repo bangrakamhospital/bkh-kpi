@@ -8,7 +8,11 @@ const nextConfig: NextConfig = {
   // fragment; still, never leak the URL via Referer and never cache.
   // The NCD tab moved under the "ประมาณการรายได้แยกคลินิก" group.
   async redirects() {
-    return [{ source: "/ncd", destination: "/clinic/ncd", permanent: false }];
+    return [
+      { source: "/ncd", destination: "/clinic/ncd", permanent: false },
+      // The screening dashboard was merged into /hospital (query ?fy= is passed through).
+      { source: "/hospital/screening", destination: "/hospital", permanent: false },
+    ];
   },
   async headers() {
     return [

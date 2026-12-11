@@ -3,16 +3,24 @@ import { AlertTriangle, CalendarDays, Clock, Landmark } from "lucide-react";
 import { fiscalYearOf, todayIsoDate } from "@/lib/kpi/fiscal-year";
 import { getPhsDashboard } from "@/lib/kpi/phs/dashboard";
 import { autoSyncIfStale } from "@/lib/kpi/phs/province-sync";
+import { feasibilityOf } from "@/lib/kpi/phs/registry";
 import type { PhsDashboardData } from "@/lib/kpi/phs/types";
 import { FiscalYearSelect } from "../FiscalYearSelect";
 import { formatThaiDate } from "../format";
 import { PhsExcellenceSummary, PhsSummaryCards } from "./PhsSummary";
 import { PhsSyncButton } from "./PhsSyncButton";
+import { PhsExtraTable } from "./PhsExtraTable";
 import { PhsTable } from "./PhsTable";
+import { buildExtraRows, phsVillageLinks } from "./screening-links";
 import { formatDateTime } from "./phs-format";
 
-/** The provincial system starts with FY2569. */
-const MIN_FISCAL_YEAR = 2569;
+/**
+ * Oldest selectable year = the screening dashboard's (one selector for the
+ * whole page). The provincial system starts with FY2569: earlier years show
+ * hospital results only (no provincial sync / district results).
+ */
+const MIN_FISCAL_YEAR = 2560;
+const PROVINCE_FIRST_FISCAL_YEAR = 2569;
 const BASE_PATH = "/hospital";
 
 type FyParam = string | string[] | undefined;
@@ -66,7 +74,7 @@ export async function PhsDashboard({
 
   const fiscalYear = year ?? maxYear;
   // Daily refresh of the provincial snapshot, after the response is sent.
-  after(() => autoSyncIfStale(fiscalYear));
+  if (fiscalYear >= PROVINCE_FIRST_FISCAL_YEAR) after(() => autoSyncIfStale(fiscalYear));
 
   let data: PhsDashboardData | null = null;
   try {
@@ -83,6 +91,12 @@ export async function PhsDashboard({
   }
 
   const dataAsOf = data.hospital?.dataAsOf ?? todayIsoDate();
+  // Derived on the server; the screening result itself never reaches the client.
+  const villageLinks = phsVillageLinks(
+    data.screening,
+    Object.fromEntries(data.rows.map((r) => [r.id, feasibilityOf(r.id).hospitalKey])),
+  );
+  const extraRows = buildExtraRows(data.screening);
   const subtitle = `ผล รพ. ข้อมูล ณ ${formatThaiDate(dataAsOf)} · ${provinceLine(data)}`;
 
   return (
@@ -103,7 +117,7 @@ export async function PhsDashboard({
             <Landmark aria-hidden="true" className="h-3.5 w-3.5 text-brand-700 dark:text-brand-300" />
             {provinceLine(data)} · แหล่ง kpi.plkhealth.go.th
           </span>
-          <PhsSyncButton fiscalYear={data.fiscalYear} />
+          {data.fiscalYear >= PROVINCE_FIRST_FISCAL_YEAR && <PhsSyncButton fiscalYear={data.fiscalYear} />}
         </div>
         <FiscalYearSelect
           fiscalYear={data.fiscalYear}
@@ -119,7 +133,13 @@ export async function PhsDashboard({
           ดึงข้อมูลจังหวัดครั้งล่าสุด ({formatDateTime(data.province.lastFailureAt)}) ไม่สำเร็จ แสดงข้อมูลชุดเดิม
         </p>
       )}
-      {data.province.fallbackYear !== null && (
+      {data.fiscalYear < PROVINCE_FIRST_FISCAL_YEAR ? (
+        <p role="status" className={warnClass}>
+          <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0" />
+          จังหวัดเริ่มใช้ระบบ PHS-KPI ปีงบ {PROVINCE_FIRST_FISCAL_YEAR} ปีงบ {data.fiscalYear} จึงไม่มีผลอำเภอ
+          รายการและเกณฑ์ใช้ตามจังหวัดปีงบ {data.province.fallbackYear ?? PROVINCE_FIRST_FISCAL_YEAR} (แสดงเพื่ออ้างอิงผล รพ. เท่านั้น)
+        </p>
+      ) : data.province.fallbackYear !== null && (
         <p role="status" className={warnClass}>
           <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0" />
           ยังไม่มีข้อมูลจังหวัดที่ดึงไว้ของปีงบ {data.fiscalYear} รายการและเกณฑ์ใช้ตามจังหวัดปีงบ {data.province.fallbackYear}
@@ -135,7 +155,10 @@ export async function PhsDashboard({
         fiscalYear={data.fiscalYear}
         dataAsOf={dataAsOf}
         subtitle={subtitle}
+        villageLinks={villageLinks}
+        extraRows={extraRows}
       />
+      <PhsExtraTable rows={extraRows} />
     </div>
   );
 }
