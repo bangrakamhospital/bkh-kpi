@@ -65,7 +65,7 @@ export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle }: PhsTa
         (!needle || r.id.toLowerCase().includes(needle) || r.name.toLowerCase().includes(needle)) &&
         (!department || r.department === department) &&
         (!type || r.types.includes(type)) &&
-        (!status || r.provinceStatus === status) &&
+        (!status || r.mainStatus === status) &&
         (source === "all" ||
           (source === "hospital" ? r.hospital !== null : r.hospital === null)),
     );
@@ -90,6 +90,7 @@ export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle }: PhsTa
       { header: "ผลอำเภอ (จังหวัด) A" },
       { header: "ผลอำเภอ (จังหวัด) B" },
       { header: "ผลอำเภอ (จังหวัด) อัตรา" },
+      { header: "สถานะ" },
       { header: "สถานะ (จังหวัด)" },
       { header: "สถานะ (ผล รพ.)" },
     ],
@@ -107,6 +108,7 @@ export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle }: PhsTa
       r.province?.a ?? null,
       r.province?.b ?? null,
       r.province?.rate ?? null,
+      STATUS_LABELS[r.mainStatus] + (r.mainSource === "hospital" ? " (ผล รพ.)" : ""),
       STATUS_LABELS[r.provinceStatus],
       r.hospitalStatus ? STATUS_LABELS[r.hospitalStatus] : "",
     ]),
@@ -131,7 +133,7 @@ export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle }: PhsTa
         <ExcelDownloadButton data={excel} />
       </div>
       <p className={`mt-1 text-xs ${mutedClass}`}>
-        สถานะและการ์ดสรุปนับตามที่จังหวัดรายงาน (ให้ตรงกับเว็บจังหวัด) ส่วน <strong>รพ.:</strong> ใต้สถานะคือผล รพ. เทียบเกณฑ์เดียวกัน
+        สถานะและการ์ดสรุปนับตามที่จังหวัดรายงาน (ให้ตรงกับเว็บจังหวัด) ตัวที่จังหวัดยังไม่รายงานใช้ผล รพ. ส่วน <strong>รพ.:</strong> ใต้สถานะคือผล รพ. เทียบเกณฑ์เดียวกัน
         ป้าย <strong>รพ.</strong> = ผู้รับบริการของโรงพยาบาล, <strong>เขต</strong> = ต.บางระกำ เท่านั้น
       </p>
 
@@ -273,10 +275,12 @@ export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle }: PhsTa
                   )}
                 </td>
                 <td className={tdClass}>
-                  <span className={`${chipClass} ${STATUS_CHIP[r.provinceStatus]}`}>
-                    {STATUS_LABELS[r.provinceStatus]}
+                  <span className={`${chipClass} ${STATUS_CHIP[r.mainStatus]}`}>
+                    {STATUS_LABELS[r.mainStatus]}
                   </span>
-                  {r.hospitalStatus && (
+                  {r.mainSource === "hospital" ? (
+                    <span className={subClass}>ตามผล รพ. (จังหวัดยังไม่รายงาน)</span>
+                  ) : r.hospitalStatus && (
                     <span className={subClass}>
                       รพ.:{" "}
                       <span className={`${chipClass} ${STATUS_CHIP[r.hospitalStatus]}`}>

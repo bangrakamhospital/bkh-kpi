@@ -90,7 +90,7 @@ export function PhsDetailDialog({
                 <span className={`${chipClass} ${STATUS_CHIP[row.provinceStatus]}`}>
                   {STATUS_LABELS[row.provinceStatus]}
                 </span>
-                ตามจังหวัด
+                {row.provinceStatus === "pending" ? "จังหวัด (ยังไม่รายงาน)" : "ตามจังหวัด"}
                 {row.hospitalStatus && (
                   <>
                     · ผล รพ.

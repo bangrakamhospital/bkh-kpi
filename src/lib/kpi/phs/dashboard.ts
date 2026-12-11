@@ -25,8 +25,11 @@ import type {
 /**
  * Page data of /hospital: provincial KPI list (stored snapshot, else the
  * FY2569 definitions shipped in the registry) + hospital results.
- * provinceStatus = the province's own status (what the summary cards and the
- * status filter count, so they match the provincial site); hospitalStatus =
+ * mainStatus (cards, Excellence summary, status column/filter) = the
+ * province's status when it has evaluated the KPI (so a reported year matches
+ * the provincial site), else the hospital's (a year the province has not
+ * reported yet still shows the real-time results). provinceStatus = the
+ * province's own status; hospitalStatus =
  * hospital result vs the provincial criterion. status = hospital first, else
  * province ("statusSource"), shown as the secondary "ตามผล รพ." figures.
  */
@@ -61,6 +64,10 @@ export function buildRows(
       const hospitalStatus: PhsRow["hospitalStatus"] = hospitalUsable
         ? evaluateStatus(k.condition, k.target, h.rate)
         : null;
+      const mainSource: PhsRow["mainSource"] =
+        provinceStatus !== "pending" ? "province" : hospitalStatus ? "hospital" : "none";
+      const mainStatus: PhsRow["mainStatus"] =
+        mainSource === "province" ? provinceStatus : (hospitalStatus ?? "pending");
       let status: PhsRow["status"] = "pending";
       let statusSource: PhsRow["statusSource"] = "none";
       if (hospitalUsable) {
@@ -90,6 +97,8 @@ export function buildRows(
         statusSource,
         provinceStatus,
         hospitalStatus,
+        mainStatus,
+        mainSource,
       };
     });
 }

@@ -10,10 +10,10 @@ interface Tally {
   pending: number;
 }
 
-/** by "province" = as the provincial site counts; "hospital" = hospital result first, else province. */
-function tally(rows: readonly PhsRow[], by: "province" | "hospital"): Tally {
+/** by "main" = province first, else hospital; "hospital" = hospital result first, else province. */
+function tally(rows: readonly PhsRow[], by: "main" | "hospital"): Tally {
   const t: Tally = { total: rows.length, pass: 0, fail: 0, pending: 0 };
-  for (const r of rows) t[by === "province" ? r.provinceStatus : r.status] += 1;
+  for (const r of rows) t[by === "main" ? r.mainStatus : r.status] += 1;
   return t;
 }
 
@@ -51,43 +51,45 @@ function Card({
 }
 
 export function PhsSummaryCards({ rows }: { rows: readonly PhsRow[] }) {
-  const t = tally(rows, "province");
+  const t = tally(rows, "main");
   const h = tally(rows, "hospital");
-  const byHospital = rows.filter((r) => r.statusSource === "hospital").length;
+  const byHospital = rows.filter((r) => r.hospitalStatus !== null).length;
+  const filled = rows.filter((r) => r.mainSource === "hospital").length;
+  const basis = filled > 0 ? `ตามจังหวัด (ยังไม่รายงานใช้ผล รพ. ${filled} ตัว)` : "ตามจังหวัด";
   return (
     <section aria-label="สรุปผลตัวชี้วัด" className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
       <Card
         title="ตัวชี้วัดที่เกี่ยวข้อง"
         value={String(t.total)}
-        sub={`ตามจังหวัด · มีผล รพ. จาก HOSxP ${byHospital} ตัว`}
+        sub={`มีผล รพ. จาก HOSxP ${byHospital} ตัว`}
         Icon={ListChecks}
         tone="bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300"
       />
       <Card
         title="ผ่านเกณฑ์"
         value={String(t.pass)}
-        sub={`ตามจังหวัด · ตามผล รพ. ${h.pass}`}
+        sub={`${basis} · ตามผล รพ. ${h.pass}`}
         Icon={CheckCircle2}
         tone="bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
       />
       <Card
         title="ไม่ผ่านเกณฑ์"
         value={String(t.fail)}
-        sub={`ตามจังหวัด · ตามผล รพ. ${h.fail}`}
+        sub={`${basis} · ตามผล รพ. ${h.fail}`}
         Icon={XCircle}
         tone="bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300"
       />
       <Card
         title="รอประเมิน"
         value={String(t.pending)}
-        sub={`ตามจังหวัด · ตามผล รพ. ${h.pending}`}
+        sub={`${basis} · ตามผล รพ. ${h.pending}`}
         Icon={Clock3}
         tone="bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300"
       />
       <Card
         title="ร้อยละความสำเร็จ"
         value={`${successPct(t)}%`}
-        sub={`ตามจังหวัด · ตามผล รพ. ${successPct(h)}%`}
+        sub={`${basis} · ตามผล รพ. ${successPct(h)}%`}
         Icon={Percent}
         tone="bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300"
       />
@@ -146,11 +148,11 @@ export function PhsExcellenceSummary({ rows }: { rows: readonly PhsRow[] }) {
           <ExcellenceCard
             key={code}
             title={EXCELLENCE_LABELS[code]}
-            t={tally(rows.filter((r) => r.excellence === code), "province")}
+            t={tally(rows.filter((r) => r.excellence === code), "main")}
             h={tally(rows.filter((r) => r.excellence === code), "hospital")}
           />
         ))}
-        <ExcellenceCard title="รวมทั้งหมด" t={tally(rows, "province")} h={tally(rows, "hospital")} />
+        <ExcellenceCard title="รวมทั้งหมด" t={tally(rows, "main")} h={tally(rows, "hospital")} />
       </div>
     </section>
   );

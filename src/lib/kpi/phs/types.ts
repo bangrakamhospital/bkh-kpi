@@ -156,6 +156,12 @@ export interface PhsRow {
   provinceStatus: PhsStatus;
   /** Hospital result vs the provincial criterion; null without a usable hospital result. */
   hospitalStatus: PhsStatus | null;
+  /**
+   * Main status (cards, Excellence summary, status column/filter): the
+   * province's when it has evaluated the KPI, else the hospital's, else pending.
+   */
+  mainStatus: PhsStatus;
+  mainSource: PhsStatusSource;
 }
 
 export interface PhsDashboardData {
