@@ -4,6 +4,7 @@ import { ServiceOverview } from "@/components/kpi/overview/ServiceOverview";
 import { DashboardSkeleton } from "@/components/kpi/DashboardSkeleton";
 import { KpiTabs } from "@/components/kpi/KpiTabs";
 import { PageViewAudit } from "@/components/audit/PageViewAudit";
+import { LIVE_PAGE_DEDUPE_MS } from "@/lib/audit/page-view";
 import { HeaderAuth } from "@/components/auth/HeaderAuth";
 
 export const metadata = {
@@ -36,7 +37,11 @@ export default function Home(props: PageProps<"/">) {
         </div>
       </header>
       <main className="mx-auto -mt-8 w-full max-w-6xl flex-1 px-4 pb-8 sm:px-6">
-        <PageViewAudit path="/" searchParams={props.searchParams} />
+        <PageViewAudit
+          path="/"
+          searchParams={props.searchParams}
+          dedupeMs={LIVE_PAGE_DEDUPE_MS}
+        />
         <Suspense fallback={<DashboardSkeleton />}>
           <ServiceOverview searchParams={props.searchParams} />
         </Suspense>

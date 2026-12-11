@@ -4,6 +4,7 @@ import { useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { CalendarDays } from "lucide-react";
 import type { OverviewPreset, OverviewRange } from "@/lib/kpi/overview-types";
+import { OverviewAutoRefresh } from "./OverviewAutoRefresh";
 
 const PRESETS: { value: OverviewPreset; label: string }[] = [
   { value: "today", label: "วันนี้" },
@@ -62,7 +63,14 @@ export function DateField({
   );
 }
 
-export function RangePicker({ range }: { range: OverviewRange }) {
+export function RangePicker({
+  range,
+  asOf,
+}: {
+  range: OverviewRange;
+  /** ServiceOverview.asOf: set only for a range that includes today (enables auto refresh). */
+  asOf: string | null;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const [pending, startTransition] = useTransition();
@@ -121,6 +129,7 @@ export function RangePicker({ range }: { range: OverviewRange }) {
           กำลังโหลด...
         </span>
       )}
+      <OverviewAutoRefresh asOf={asOf} />
     </div>
   );
 }

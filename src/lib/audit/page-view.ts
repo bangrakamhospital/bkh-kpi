@@ -20,10 +20,17 @@ import { isAuthConfigured } from "@/lib/auth/settings";
  * Anonymous visitors are not logged (failed logins are, in src/auth.ts).
  *
  * Noise filter: the same user + path + query within DEDUPE_MS (refresh,
- * router.refresh, tab switching back) is recorded once.
+ * router.refresh, tab switching back) is recorded once. A page that
+ * re-renders itself on a timer passes a longer window (`dedupeMs`): "/"
+ * auto-refreshes every 5 minutes (OverviewAutoRefresh), so a screen left
+ * open is recorded once per LIVE_PAGE_DEDUPE_MS instead of every refresh.
+ * The first view of a user + path + query is always recorded (no entry
+ * yet), and so is any change of range (a different query).
  */
 
 const DEDUPE_MS = 60_000;
+/** Dedupe window for auto-refreshing pages (must exceed their refresh interval). */
+export const LIVE_PAGE_DEDUPE_MS = 30 * 60_000;
 const MAX_KEYS = 2000;
 
 /** Query parameters worth keeping (non-identifying). Anything else is dropped. */
@@ -41,8 +48,9 @@ const QUERY_ALLOW: Record<string, RegExp> = {
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
-const globalPv = globalThis as unknown as { __kpiPageViews?: Map<string, number> };
-const recent: Map<string, number> = (globalPv.__kpiPageViews ??= new Map());
+/** key -> time (epoch ms) until which a repeat view is not recorded */
+const globalPv = globalThis as unknown as { __kpiPageViewsUntil?: Map<string, number> };
+const recent: Map<string, number> = (globalPv.__kpiPageViewsUntil ??= new Map());
 
 export function allowedQuery(params: SearchParams | undefined): string {
   if (!params) return "";
@@ -55,20 +63,21 @@ export function allowedQuery(params: SearchParams | undefined): string {
   return q.toString();
 }
 
-function isDuplicate(key: string, now: number): boolean {
+function isDuplicate(key: string, now: number, windowMs: number): boolean {
   if (recent.size > MAX_KEYS) {
-    for (const [k, t] of recent) if (now - t >= DEDUPE_MS) recent.delete(k);
+    for (const [k, until] of recent) if (now >= until) recent.delete(k);
     if (recent.size > MAX_KEYS) recent.clear();
   }
-  const last = recent.get(key);
-  if (last !== undefined && now - last < DEDUPE_MS) return true;
-  recent.set(key, now);
+  const until = recent.get(key);
+  if (until !== undefined && now < until) return true;
+  recent.set(key, now + windowMs);
   return false;
 }
 
 export async function recordPageView(
   path: string,
   searchParams?: SearchParams,
+  dedupeMs: number = DEDUPE_MS,
 ): Promise<void> {
   try {
     if (!isAuthConfigured()) return;
@@ -76,7 +85,7 @@ export async function recordPageView(
     const user = sessionUser(await auth());
     if (!user) return;
     const query = allowedQuery(searchParams);
-    if (isDuplicate(`${user.username}\u0000${path}\u0000${query}`, Date.now())) {
+    if (isDuplicate(`${user.username}\u0000${path}\u0000${query}`, Date.now(), dedupeMs)) {
       return;
     }
     auditPageView({
