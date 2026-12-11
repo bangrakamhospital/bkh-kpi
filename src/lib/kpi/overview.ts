@@ -53,17 +53,13 @@ export function isHomeWard(code: string, name: string | null): boolean {
   return HOME_WARD_CODES.includes(code) || HOME_WARD_NAME.test(name ?? "");
 }
 
-/**
- * Mother-and-child ward ("ตึกแม่และเด็ก", ward 03 at this site). Newborns
- * born here share the mother's bed, so they are not counted as bed-occupying
- * patients there; sick babies admitted (ipt_admit_type_id <> 4) are counted.
+/*
+ * Well newborns (IS_NEWBORN in ./sql/overview-hosxp.ts: born here, admit
+ * type 4) share the mother's bed, so they are not bed-occupying patients
+ * in ANY ward (in practice ward 03 ตึกแม่และเด็ก; FY2569 also once ward 02
+ * with the mother there). Sick babies admitted (type 1) are counted.
+ * bkh-wait's bed board (port 84) applies the same rule.
  */
-export const MOTHER_CHILD_WARD_CODES: readonly string[] = ["03"];
-const MOTHER_CHILD_WARD_NAME = /แม่และเด็ก/;
-
-export function isMotherChildWard(code: string, name: string | null): boolean {
-  return MOTHER_CHILD_WARD_CODES.includes(code) || MOTHER_CHILD_WARD_NAME.test(name ?? "");
-}
 
 /**
  * pttype.hipdata_code (NHSO main fund) -> display group. Codes not listed
@@ -107,23 +103,35 @@ export function parseOverviewRange(
  * Rendering contract (Cache Components), same as getScreeningKpi:
  *  - `await io()` first, so HIS is never queried during prerender /
  *    `next build`; render the caller inside `<Suspense>`.
- *  - Work is in a `"use cache"` scope keyed by the range, cacheLife
- *    "minutes" (today's figures move constantly). Invalidate with
- *    revalidateTag(OVERVIEW_CACHE_TAG).
+ *  - Work is in a `"use cache"` scope keyed by the range. A range that
+ *    includes today is also keyed by its LIVE_SLOT_MS clock slot, so it is
+ *    read once per slot — the same 5-minute cadence as bkh-wait's bed sync
+ *    (cron *\/5, port 84) — and `asOf` says when. Past ranges: cacheLife
+ *    "minutes" as before. Invalidate with revalidateTag(OVERVIEW_CACHE_TAG).
  * Throws HisQueryError / HisConfigError if the database fails.
  */
 export async function getServiceOverview(
   range: OverviewRange,
 ): Promise<ServiceOverview> {
   await io();
+  const now = Date.now();
+  const live = range.to >= todayIsoDate(new Date(now));
+  const slot = live ? String(Math.floor(now / LIVE_SLOT_MS) * LIVE_SLOT_MS) : "";
   return loadServiceOverview(
     range.preset,
     range.from,
     range.to,
     range.prevFrom,
     range.prevTo,
+    slot,
   );
 }
+
+/**
+ * Refresh slot of ranges that include today (wall-clock aligned: :00, :05,
+ * ...; Asia/Bangkok is a whole-hour offset). Same as bkh-wait's bed worker.
+ */
+const LIVE_SLOT_MS = 5 * 60 * 1000;
 
 // --- rows -------------------------------------------------------------------
 
@@ -192,13 +200,23 @@ async function loadServiceOverview(
   to: string,
   prevFrom: string,
   prevTo: string,
+  /** LIVE_SLOT_MS slot start (epoch ms) of a range with today, else "" — cache key only */
+  slot: string,
 ): Promise<ServiceOverview> {
   "use cache";
-  cacheLife("minutes");
+  if (slot) {
+    // One read per 5-min slot; the slot key moves on, so this entry is
+    // never served after its slot.
+    cacheLife({ stale: 60, revalidate: 300, expire: 900 });
+  } else {
+    cacheLife("minutes");
+  }
   cacheTag(OVERVIEW_CACHE_TAG);
 
   const cur = { from, to };
   const prev = { from: prevFrom, to: prevTo };
+  // Read time of a live range (captured with the cache entry).
+  const asOf = slot ? new Date().toISOString() : null;
 
   const [
     curCards,
@@ -239,6 +257,7 @@ async function loadServiceOverview(
 
   return {
     range: { preset, from, to, prevFrom, prevTo },
+    asOf,
     cards: {
       patients: pair("patients"),
       opdVisits: pair("opd_visits"),
@@ -282,9 +301,8 @@ function toWardSnapshot(rows: readonly WardRow[]): {
       homeWardNow += all;
       continue;
     }
-    // Rooming-in newborns do not take a bed in the mother-and-child ward.
-    const roomingIn = isMotherChildWard(r.ward, r.ward_name) ? num(r.newborns) : 0;
-    inpatientNow += all - roomingIn;
+    // Well newborns share the mother's bed: not bed-occupying, in any ward.
+    inpatientNow += all - num(r.newborns);
     bedTotal += num(r.beds);
   }
   return { inpatientNow, bedTotal, homeWardNow };
@@ -295,18 +313,16 @@ function toWardStays(rows: readonly WardStayRow[]): WardOccupancy[] {
   const wards: WardOccupancy[] = [];
   for (const r of rows) {
     if (isHomeWard(r.ward, r.ward_name)) continue;
-    const mch = isMotherChildWard(r.ward, r.ward_name);
-    const nb = num(r.newborns);
-    const nbDays = num(r.newborn_days);
-    // Newborns only skip a bed in the mother-and-child ward; elsewhere they count.
+    // Well newborns share the mother's bed: shown apart, never bed-occupying
+    // (any ward; same rule as bkh-wait's bed board).
     wards.push({
       ward: r.ward,
       name: r.ward_name?.trim() || r.ward,
-      patients: num(r.patients) + (mch ? 0 : nb),
-      patientDays: num(r.patient_days) + (mch ? 0 : nbDays),
+      patients: num(r.patients),
+      patientDays: num(r.patient_days),
       beds: num(r.beds),
-      newbornsRoomingIn: mch ? nb : 0,
-      newbornDaysRoomingIn: mch ? nbDays : 0,
+      newbornsRoomingIn: num(r.newborns),
+      newbornDaysRoomingIn: num(r.newborn_days),
     });
   }
   wards.sort(

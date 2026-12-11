@@ -25,7 +25,14 @@ const round1 = (v: number) => Math.round(v * 10) / 10;
 const FORMULA_NOTE =
   "อัตราครองเตียง = วันนอนรวม × 100 ÷ (จำนวนเตียง × จำนวนวัน) · วันนอนนับตามวันที่อยู่ในหอจริง (รวมการย้ายหอ) · รับและจำหน่ายวันเดียวกันนับ 1 วัน · ไม่รวม Home ward";
 const NEWBORN_NOTE =
-  "ตึกแม่และเด็ก: ทารกแรกเกิดที่อยู่กับแม่ไม่คิดเตียง (ใช้เตียงร่วมกับแม่) · คิดเตียงเฉพาะเด็กป่วยที่ admit";
+  "ทารกแรกเกิดที่อยู่กับแม่ไม่คิดเตียง (ใช้เตียงร่วมกับแม่) · คิดเตียงเฉพาะเด็กป่วยที่ admit";
+/** "10:35" (Asia/Bangkok) */
+const timeFmt = new Intl.DateTimeFormat("th-TH", {
+  timeZone: "Asia/Bangkok",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
 
 /** Inclusive day count of an ISO date range. */
 function dayCount(from: string, to: string): number {
@@ -33,8 +40,18 @@ function dayCount(from: string, to: string): number {
   return Math.max(Math.round(ms / 86_400_000) + 1, 1);
 }
 
-export function WardDonut({ wards, range }: { wards: WardOccupancy[]; range: OverviewRange }) {
+export function WardDonut({
+  wards,
+  range,
+  asOf,
+}: {
+  wards: WardOccupancy[];
+  range: OverviewRange;
+  /** HOSxP read time of a range with today (refreshed every 5 min), else null */
+  asOf: string | null;
+}) {
   const days = dayCount(range.from, range.to);
+  const asOfText = asOf ? `ข้อมูล ณ ${timeFmt.format(new Date(asOf))} น.` : null;
   const multiDay = days > 1;
   const occ = (w: { patientDays: number; beds: number }) =>
     w.beds > 0 ? (w.patientDays / (w.beds * days)) * 100 : null;
@@ -66,6 +83,11 @@ export function WardDonut({ wards, range }: { wards: WardOccupancy[]; range: Ove
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h2 className="text-base font-semibold">ผู้ป่วยในตามหอผู้ป่วย</h2>
         <div className="flex flex-wrap items-center gap-2">
+          {asOfText && (
+            <span className="text-xs text-zinc-600 dark:text-zinc-400" title="อัปเดตจาก HOSxP ทุก 5 นาที">
+              {asOfText}
+            </span>
+          )}
           <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-800 dark:bg-brand-900 dark:text-brand-100">
             {formatNumber(wards.length)} หอ · {formatNumber(days)} วัน
           </span>
@@ -74,7 +96,7 @@ export function WardDonut({ wards, range }: { wards: WardOccupancy[]; range: Ove
               fileName: `ผู้ป่วยในตามหอผู้ป่วย_${periodFileSuffix(range)}`,
               title: "ผู้ป่วยในตามหอผู้ป่วย",
               sheetName: "หอผู้ป่วย",
-              subtitle: `${periodSubtitle(range)} (${formatNumber(days)} วัน)`,
+              subtitle: `${periodSubtitle(range)} (${formatNumber(days)} วัน)${asOfText ? ` · ${asOfText}` : ""}`,
               columns: [
                 { header: "หอผู้ป่วย" },
                 { header: "ผู้ป่วย (คน)", format: "int" },

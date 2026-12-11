@@ -56,12 +56,25 @@ mother's AN in ward 04 LR). A sick baby admitted later is type 1 (ทั่ว�
 and is counted. FY2569 check (ward 03): 125 type-4 births age 0-1 d (all
 with `ipt_newborn`); 20 type-1 readmissions age 3-16 d. In 2025, 5 ward-03
 stays have an `ipt_newborn` row but type ≠ 4; by the rule they are counted.
-In the mother-and-child ward (`isMotherChildWard()`: name `/แม่และเด็ก/` or
-code in `MOTHER_CHILD_WARD_CODES = ["03"]`) newborn admissions are moved
-from `patients`/`patientDays` to
+In **every** ward newborn admissions are kept out of
+`patients`/`patientDays` and reported as
 `newbornsRoomingIn`/`newbornDaysRoomingIn`. So they are excluded from
-`inpatientNow`, ward occupancy and the donut (in other wards newborns count
-normally). The UI shows them as "+ ทารกแรกเกิดอยู่กับแม่ n คน (ไม่คิดเตียง)".
+`inpatientNow`, ward occupancy and the donut. The UI shows them as
+"+ ทารกแรกเกิดอยู่กับแม่ n คน (ไม่คิดเตียง)". (Until 2026-12-11 this applied
+to ward 03 only; FY2569 had one type-4 baby in ward 02 with the mother in
+the same ward, which was counted then.) Check 2026-12-11 (FY2569, all
+wards): 137 type-4 admissions, all age 0-1 d with `ipt_newborn`; the
+baby's AN is in ward 03 on a ward-03 `bedno` while the mother's AN stays
+in ward 04 (LR) — 134 of 136 with a mother AN. 24 type-1 babies age 3-26 d.
+
+**Same figures as bkh-wait (port 84).** bkh-wait's bed board applies the
+same newborn rule and the same 180-day cutoff (`wards` query), reads
+HOSxP every 5 min (cron `*/5`), and shows "ข้อมูล ณ". The overview of a
+range that includes today is cached per 5-minute clock slot
+(`LIVE_SLOT_MS` in overview.ts, `cacheLife` stale 60 / revalidate 300 /
+expire 900) and the ward box shows "ข้อมูล ณ HH:MM น." (`asOf`). The two
+can still differ by an admission or discharge that happens between the
+two reads within the same slot.
 Limitation: a baby born here who becomes sick while still on the birth AN
 is not detectable and stays uncounted.
 
