@@ -1,7 +1,8 @@
 import { FiscalYearSuspense } from "@/components/kpi/FiscalYearSuspense";
 import Image from "next/image";
-import { ScreeningDashboard } from "@/components/kpi/ScreeningDashboard";
+import { PhsDashboard } from "@/components/kpi/phs/PhsDashboard";
 import { KpiTabs } from "@/components/kpi/KpiTabs";
+import { HospitalSubNav } from "@/components/kpi/phs/HospitalSubNav";
 import { PageViewAudit } from "@/components/audit/PageViewAudit";
 import { HeaderAuth } from "@/components/auth/HeaderAuth";
 import { RequireLogin } from "@/components/auth/RequireLogin";
@@ -23,10 +24,10 @@ export default function HospitalPage(props: PageProps<"/hospital">) {
               โรงพยาบาลบางระกำ KPI
             </p>
             <h1 className="mt-0.5 text-sm font-semibold leading-5">
-              แดชบอร์ดตัวชี้วัดการคัดกรองสุขภาพ
+              ตัวชี้วัดจังหวัดพิษณุโลก (PHS-KPI) — ผลโรงพยาบาลเทียบผลอำเภอ
             </h1>
             <p className="text-xs text-brand-100">
-              ตัวชี้วัดการคัดกรองเบาหวาน ความดันโลหิตสูง และมะเร็ง
+              ผล รพ. คำนวณจาก HOSxP แบบเรียลไทม์ เทียบผลอำเภอบางระกำที่จังหวัดรายงาน
             </p>
           </div>
           {/* Client-side (Auth.js useSession): keeps the page a Partial Prerender. */}
@@ -35,12 +36,15 @@ export default function HospitalPage(props: PageProps<"/hospital">) {
         <div className="mx-auto mt-4 w-full max-w-6xl px-4 sm:px-6">
           <KpiTabs />
         </div>
+        <div className="mx-auto mt-3 w-full max-w-6xl px-4 sm:px-6">
+          <HospitalSubNav />
+        </div>
       </header>
       <main className="mx-auto -mt-8 w-full max-w-6xl flex-1 px-4 pb-8 sm:px-6">
         <PageViewAudit path="/hospital" searchParams={props.searchParams} />
         <FiscalYearSuspense searchParams={props.searchParams}>
           <RequireLogin path="/hospital" searchParams={props.searchParams}>
-            <ScreeningDashboard searchParams={props.searchParams} />
+            <PhsDashboard searchParams={props.searchParams} />
           </RequireLogin>
         </FiscalYearSuspense>
       </main>

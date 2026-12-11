@@ -7,6 +7,8 @@ import { IndicatorTable } from "./IndicatorTable";
 import { formatThaiDate } from "./format";
 
 const MIN_FISCAL_YEAR = 2560;
+/** The dashboard lives on /hospital/screening (/hospital is the PHS-KPI page). */
+const buildHref = (fy: number) => `/hospital/screening?fy=${fy}`;
 
 type FyParam = string | string[] | undefined;
 
@@ -50,6 +52,7 @@ export async function ScreeningDashboard({
           fiscalYear={maxYear}
           minYear={MIN_FISCAL_YEAR}
           maxYear={maxYear}
+          buildHref={buildHref}
         />
       </div>
     );
@@ -85,6 +88,7 @@ export async function ScreeningDashboard({
           fiscalYear={result.fiscalYear}
           minYear={MIN_FISCAL_YEAR}
           maxYear={maxYear}
+          buildHref={buildHref}
         />
       </div>
 

@@ -1,0 +1,112 @@
+import "server-only";
+
+import { cacheLife, cacheTag, io } from "next/cache";
+
+import { fiscalYearRange } from "@/lib/kpi/fiscal-year";
+import { getPhsHospitalResults } from "./hospital";
+import { readProvinceData } from "./province-store";
+import { PHS_PROVINCE_CACHE_TAG } from "./province-sync";
+import { evaluateStatus } from "./rate";
+import {
+  compareKpiId,
+  feasibilityOf,
+  PHS_FALLBACK_FISCAL_YEAR,
+  PHS_FALLBACK_KPIS,
+} from "./registry";
+import { DISTRICT_LEVEL } from "./province-schema";
+import type {
+  HospitalResults,
+  PhsDashboardData,
+  PhsRow,
+  ProvinceData,
+  ProvinceKpiMeta,
+} from "./types";
+
+/**
+ * Page data of /hospital: provincial KPI list (stored snapshot, else the
+ * FY2569 definitions shipped in the registry) + hospital results.
+ * Status of a row = hospital result vs the provincial criterion when the
+ * hospital has a result, else the province's own status ("statusSource").
+ */
+
+/** Snapshot read, cached briefly so a new sync shows up within minutes. */
+async function loadProvince(fiscalYear: number): Promise<ProvinceData> {
+  "use cache";
+  cacheTag(PHS_PROVINCE_CACHE_TAG);
+  const data = await readProvinceData(fiscalYear);
+  // Exactly one cacheLife call per invocation.
+  cacheLife("minutes");
+  return data;
+}
+
+export function buildRows(
+  kpis: readonly ProvinceKpiMeta[],
+  province: ProvinceData,
+  hospital: HospitalResults | null,
+): PhsRow[] {
+  return kpis
+    .filter((k) => k.areaLevel === DISTRICT_LEVEL)
+    .slice()
+    .sort((x, y) => compareKpiId(x.id, y.id))
+    .map((k): PhsRow => {
+      const f = feasibilityOf(k.id);
+      const h = hospital?.results[k.id] ?? null;
+      const p = province.snapshot?.reports[k.id] ?? null;
+      const hospitalUsable = h !== null && h.error === undefined && h.rate !== null;
+      let status: PhsRow["status"] = "pending";
+      let statusSource: PhsRow["statusSource"] = "none";
+      if (hospitalUsable) {
+        status = evaluateStatus(k.condition, k.target, h.rate);
+        statusSource = "hospital";
+      } else if (p) {
+        status = p.status ?? evaluateStatus(k.condition, k.target, p.rate);
+        statusSource = "province";
+      }
+      return {
+        id: k.id,
+        name: k.name,
+        excellence: k.excellence,
+        types: k.types,
+        department: k.department,
+        criteria: k.criteria,
+        condition: k.condition,
+        target: k.target,
+        formula: k.formula,
+        group: f.group,
+        comparability: h ? f.comparability : "none",
+        population: h ? f.population : null,
+        definition: f.definition,
+        hospital: h,
+        province: p,
+        status,
+        statusSource,
+      };
+    });
+}
+
+/**
+ * Must render inside <Suspense> (io() first).
+ * @throws RangeError for an invalid fiscal year (from the hospital loader).
+ */
+export async function getPhsDashboard(fiscalYear: number): Promise<PhsDashboardData> {
+  await io();
+  const [province, hospital] = await Promise.all([
+    loadProvince(fiscalYear),
+    getPhsHospitalResults(fiscalYear),
+  ]);
+  const kpis = province.snapshot?.kpis ?? PHS_FALLBACK_KPIS;
+  return {
+    fiscalYear,
+    months: fiscalYearRange(fiscalYear).months,
+    rows: buildRows(kpis, province, hospital),
+    hospital: { dataAsOf: hospital.dataAsOf, updatedAt: hospital.updatedAt },
+    province: {
+      storedAt: province.storedAt,
+      lastSyncAt: province.lastSyncAt,
+      lastFailureAt: province.lastFailureAt,
+      available: province.available,
+      hasSnapshot: province.snapshot !== null,
+      fallbackYear: province.snapshot ? null : PHS_FALLBACK_FISCAL_YEAR,
+    },
+  };
+}
