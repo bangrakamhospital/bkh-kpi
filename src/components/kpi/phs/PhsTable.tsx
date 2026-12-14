@@ -29,6 +29,7 @@ import {
   POPULATION_LABELS,
   POPULATION_TITLES,
   STATUS_CHIP,
+  SUPPRESSED_COUNTS,
 } from "./phs-format";
 
 type SourceFilter = "all" | "hospital" | "province";
@@ -59,6 +60,15 @@ export interface PhsTableProps {
   ownNotes?: Record<string, string>;
   /** Row whose popup is open on the first render. */
   initialOpenId?: string | null;
+  /** Small note under the table (/district). */
+  footnote?: ReactNode;
+}
+
+/** Own A / B for display and Excel; null when hidden (error / small cell). */
+function ownCounts(r: PhsRow): { a: number; b: number } | null {
+  return r.hospital && !r.hospital.error && !r.hospital.suppressed
+    ? { a: r.hospital.a, b: r.hospital.b }
+    : null;
 }
 
 export function PhsTable({
@@ -73,6 +83,7 @@ export function PhsTable({
   renderDetail,
   ownNotes = {},
   initialOpenId = null,
+  footnote,
 }: PhsTableProps) {
   const t = PHS_VIEW_TEXT[view];
   const [q, setQ] = useState("");
@@ -118,7 +129,7 @@ export function PhsTable({
       { header: `${t.provinceExcel} B` },
       { header: `${t.provinceExcel} อัตรา` },
       { header: "สถานะ" },
-      { header: "สถานะ (จังหวัด)" },
+      { header: view === "district" ? "สถานะที่จังหวัดรายงาน (อ้างอิง)" : "สถานะ (จังหวัด)" },
       { header: `สถานะ (${t.own})` },
     ],
     rows: [
@@ -128,15 +139,16 @@ export function PhsTable({
         EXCELLENCE_LABELS[r.excellence] ?? r.excellence,
         r.department,
         r.criteria,
-        r.hospital && !r.hospital.error ? r.hospital.a : null,
-        r.hospital && !r.hospital.error ? r.hospital.b : null,
+        ownCounts(r)?.a ?? null,
+        ownCounts(r)?.b ?? null,
         r.hospital && !r.hospital.error && r.hospital.rate !== null ? r.hospital.rate : null,
         r.population ? POPULATION_TITLES[r.population] : "",
-        COMPARABILITY_LABELS[r.comparability],
+        COMPARABILITY_LABELS[r.comparability] + (r.caveat ? ` (${r.caveat})` : ""),
         r.province?.a ?? null,
         r.province?.b ?? null,
         r.province?.rate ?? null,
-        STATUS_LABELS[r.mainStatus] + (r.mainSource === "hospital" ? ` (${t.own})` : ""),
+        STATUS_LABELS[r.mainStatus] +
+          (r.mainSource === "hospital" && view === "hospital" ? ` (${t.own})` : ""),
         STATUS_LABELS[r.provinceStatus],
         r.hospitalStatus ? STATUS_LABELS[r.hospitalStatus] : "",
       ]),
@@ -167,8 +179,9 @@ export function PhsTable({
           </>
         ) : (
           <>
-            สถานะและการ์ดสรุปนับตามที่จังหวัดรายงาน (ให้ตรงกับเว็บจังหวัด) ตัวที่จังหวัดยังไม่รายงานใช้ผล HDC ส่วน <strong>HDC:</strong> ใต้สถานะคือผล HDC เทียบเกณฑ์เดียวกัน
-            ผล HDC คำนวณจากฐาน HDC ของอำเภอทั้ง 11 ตำบล (ไม่ใช้ HOSxP) · กด <strong>รายละเอียด</strong> เพื่อดูนิยามและรายตำบล / รายหมู่
+            สถานะ การ์ดสรุป และ Excellence ใช้<strong>ผล HDC ทั้งอำเภอ</strong> ที่คำนวณจากฐาน HDC (43 แฟ้ม) ของทุกหน่วยบริการ 11 ตำบล (ไม่ใช้ HOSxP) เทียบเกณฑ์ของจังหวัด
+            ส่วน <strong>ผลจังหวัด</strong> เป็นค่าที่อำเภอรายงานในระบบของจังหวัด แสดงไว้อ้างอิงเท่านั้น ·
+            ป้าย <strong>เทียบได้ตรง</strong> = นิยามเดียวกับจังหวัด, <strong>นิยามใกล้เคียง</strong> = นิยามใกล้เคียงแต่ข้อมูลไม่ครบตามหมายเหตุ · กด <strong>รายละเอียด</strong> เพื่อดูนิยามและรายตำบล / รายหมู่
           </>
         )}
       </p>
@@ -220,18 +233,20 @@ export function PhsTable({
             <option value="pending">รอประเมิน</option>
           </select>
         </label>
-        <label className="text-xs">
-          <span className="sr-only">แหล่งข้อมูล</span>
-          <select
-            value={source}
-            onChange={(e) => setSource(e.target.value as SourceFilter)}
-            className={selectClass}
-          >
-            <option value="all">แหล่งข้อมูลทั้งหมด</option>
-            <option value="hospital">{t.ownFilter}</option>
-            <option value="province">ผลจังหวัดเท่านั้น</option>
-          </select>
-        </label>
+        {view === "hospital" && (
+          <label className="text-xs">
+            <span className="sr-only">แหล่งข้อมูล</span>
+            <select
+              value={source}
+              onChange={(e) => setSource(e.target.value as SourceFilter)}
+              className={selectClass}
+            >
+              <option value="all">แหล่งข้อมูลทั้งหมด</option>
+              <option value="hospital">{t.ownFilter}</option>
+              <option value="province">ผลจังหวัดเท่านั้น</option>
+            </select>
+          </label>
+        )}
       </div>
 
       <div className="mt-3 overflow-x-auto">
@@ -278,7 +293,9 @@ export function PhsTable({
                     <>
                       <span className="font-semibold">{formatRate(r.hospital.rate, r.formula)}</span>
                       <span className={subClass}>
-                        {formatCount(r.hospital.a)} / {formatCount(r.hospital.b)}
+                        {r.hospital.suppressed
+                          ? SUPPRESSED_COUNTS
+                          : `${formatCount(r.hospital.a)} / ${formatCount(r.hospital.b)}`}
                       </span>
                       <span className="mt-0.5 inline-flex flex-wrap justify-end gap-1">
                         {r.population && (
@@ -295,6 +312,7 @@ export function PhsTable({
                           </span>
                         )}
                       </span>
+                      {r.caveat && <span className={subClass}>{r.caveat}</span>}
                     </>
                   )}
                 </td>
@@ -314,7 +332,7 @@ export function PhsTable({
                   <span className={`${chipClass} ${STATUS_CHIP[r.mainStatus]}`}>
                     {STATUS_LABELS[r.mainStatus]}
                   </span>
-                  {r.mainSource === "hospital" ? (
+                  {view === "district" ? null : r.mainSource === "hospital" ? (
                     <span className={subClass}>{t.pendingByOwn}</span>
                   ) : r.hospitalStatus && (
                     <span className={subClass}>
@@ -348,6 +366,7 @@ export function PhsTable({
           </tbody>
         </table>
       </div>
+      {footnote && <p className={`mt-2 text-xs ${mutedClass}`}>{footnote}</p>}
 
       {openRow && (
         <PhsDetailDialog

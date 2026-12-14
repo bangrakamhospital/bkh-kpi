@@ -13,6 +13,7 @@ import {
 } from "@/lib/kpi/sql/hdc-screening";
 import { HDC_CKD5_VILLAGE_SQL, hdcCkd5Params } from "@/lib/kpi/sql/hdc-ckd5";
 import { HDC_STEMI_TOTALS_SQL, hdcStemiParams } from "@/lib/kpi/sql/hdc-stemi";
+import { HDC_PHS_SQL, type HdcPhsContext, type HdcPhsKey } from "@/lib/kpi/sql/hdc-phs";
 import {
   DSPM_AGE_MONTHS,
   HDC_DSPM_VILLAGE_SQL,
@@ -576,6 +577,64 @@ export async function mockHdcPersonsSource(
           ? { suspectDate: ctx.periodStart }
           : {}),
       };
+    }),
+  );
+}
+
+/* ------------------------- PHS-KPI district totals ------------------------ */
+
+/** District total of one PHS-KPI without breakdown (see sql/hdc-phs.ts). */
+export interface HdcPhsTotalRaw {
+  a: number;
+  b: number;
+}
+
+interface PhsTotalRow extends RowDataPacket {
+  a: number | string | null;
+  b: number | string | null;
+}
+
+export async function hisHdcPhsTotalSource(
+  key: HdcPhsKey,
+  ctx: HdcPhsContext,
+): Promise<HdcPhsTotalRaw> {
+  const q = HDC_PHS_SQL[key];
+  const rows = await hdcQuery<PhsTotalRow>(q.sql, q.params(ctx));
+  return { a: n(rows[0]?.a), b: n(rows[0]?.b) };
+}
+
+const MOCK_PHS: Record<HdcPhsKey, HdcPhsTotalRaw> = {
+  DM_CONTROL: { a: 2400, b: 6500 },
+  HT_CONTROL: { a: 9000, b: 14000 },
+  DM_REMISSION: { a: 20, b: 1100 },
+  MMR2: { a: 300, b: 350 },
+  STROKE_DEATH: { a: 3, b: 50 },
+  NEONATAL_DEATH: { a: 0, b: 110 },
+  HEARING: { a: 80, b: 90 },
+  PALLIATIVE_HOME: { a: 120, b: 220 },
+  REPEAT_HBA1C: { a: 1500, b: 14000 },
+  REPEAT_LDL: { a: 700, b: 9800 },
+  REPEAT_CHOL: { a: 1300, b: 27000 },
+  REPEAT_TG: { a: 1100, b: 27000 },
+};
+
+/** Deterministic fake totals (KPI_DATA_SOURCE=mock). */
+export async function mockHdcPhsTotalSource(key: HdcPhsKey): Promise<HdcPhsTotalRaw> {
+  return MOCK_PHS[key];
+}
+
+/** Latest SERVICE / NCDSCREEN date of every district unit up to dataAsOf. */
+export async function hisHdcFreshnessSource(dataAsOf: string): Promise<HdcUnitFreshnessRaw[]> {
+  return loadFreshness(dataAsOf);
+}
+
+/** Fake freshness (KPI_DATA_SOURCE=mock): one unit behind. */
+export async function mockHdcFreshnessSource(dataAsOf: string): Promise<HdcUnitFreshnessRaw[]> {
+  return [...new Set(DISTRICT_TAMBONS.flatMap((t) => t.units.map((u) => u.hospcode)))].map(
+    (hospcode, i) => ({
+      hospcode,
+      lastServiceDate: i === 0 ? `${dataAsOf.slice(0, 4)}-01-31` : dataAsOf,
+      lastScreenDate: null,
     }),
   );
 }

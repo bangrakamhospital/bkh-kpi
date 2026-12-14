@@ -25,9 +25,11 @@ export type PhsGroup = "A" | "B" | "C";
  *  - part    : population KPI, HOSxP covers only the hospital's catchment
  *              (ต.บางระกำ) -> part of the district ("ส่วนของอำเภอ")
  *  - differs : computable but the definition differs ("นิยามต่าง")
+ *  - close   : /district only: the same KPI from the district HDC (43
+ *              files) with a close, not identical, definition ("นิยามใกล้เคียง")
  *  - none    : no hospital figure
  */
-export type PhsComparability = "direct" | "part" | "differs" | "none";
+export type PhsComparability = "direct" | "part" | "differs" | "close" | "none";
 
 /**
  * Population label shown next to the own figure: hospital / catchment on
@@ -130,6 +132,12 @@ export interface HospitalResult {
   monthly: HospitalMonth[];
   /** Set when loading failed (generic Thai text); counts are then 0. */
   error?: string;
+  /**
+   * /district small-cell rule (not logged in): A, B or B − A is 1–4, so
+   * `a` / `b` are 0 placeholders that must not be shown; only the rate and
+   * the status are published.
+   */
+  suppressed?: boolean;
 }
 
 export interface HospitalResults {
@@ -168,6 +176,8 @@ export interface PhsRow {
   population: PhsPopulation | null;
   /** Definition shown in the popup (A, B, period, assumptions). */
   definition: string | null;
+  /** Short caveat shown next to the comparability label (/district). */
+  caveat: string | null;
   hospital: HospitalResult | null;
   province: ProvinceReport | null;
   /** Combined: hospital result vs criterion when there is one, else the province's. */

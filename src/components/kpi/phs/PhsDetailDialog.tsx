@@ -15,6 +15,7 @@ import {
   PHS_VIEW_TEXT,
   POPULATION_TITLES,
   STATUS_CHIP,
+  SUPPRESSED_COUNTS,
 } from "./phs-format";
 
 import { VillageDetailButton } from "../VillageDetailButton";
@@ -54,6 +55,8 @@ export function PhsDetailDialog({
   }, []);
 
   const h = row.hospital && !row.hospital.error ? row.hospital : null;
+  // Small cell (/district, not logged in): rate only, A / B are placeholders.
+  const hidden = h?.suppressed === true;
   const p = row.province;
   const asOfMonth = dataAsOf.slice(0, 7);
   const hospitalByMonth = new Map(h?.monthly.map((m) => [m.month, m]) ?? []);
@@ -102,6 +105,14 @@ export function PhsDetailDialog({
             </div>
             <div>
               <dt className="font-semibold">สถานะ</dt>
+              {view === "district" ? (
+                <dd className="flex flex-wrap items-center gap-1.5">
+                  <span className={`${chipClass} ${STATUS_CHIP[row.mainStatus]}`}>
+                    {STATUS_LABELS[row.mainStatus]}
+                  </span>
+                  {row.hospitalStatus ? "ตามผล HDC ทั้งอำเภอ" : "ยังไม่มีผล HDC"}
+                </dd>
+              ) : (
               <dd className="flex flex-wrap items-center gap-1.5">
                 <span className={`${chipClass} ${STATUS_CHIP[row.provinceStatus]}`}>
                   {STATUS_LABELS[row.provinceStatus]}
@@ -116,6 +127,7 @@ export function PhsDetailDialog({
                   </>
                 )}
               </dd>
+              )}
             </div>
             <div>
               <dt className="font-semibold">{t.ownDetail(formatThaiDate(dataAsOf))}</dt>
@@ -124,7 +136,9 @@ export function PhsDetailDialog({
                   ? t.ownMissing
                   : row.hospital.error
                     ? row.hospital.error
-                    : `${formatRate(row.hospital.rate, row.formula)} (A ${formatCount(row.hospital.a)} / B ${formatCount(row.hospital.b)})`}
+                    : hidden
+                      ? `${formatRate(row.hospital.rate, row.formula)} (${SUPPRESSED_COUNTS} เข้าสู่ระบบเพื่อดู)`
+                      : `${formatRate(row.hospital.rate, row.formula)} (A ${formatCount(row.hospital.a)} / B ${formatCount(row.hospital.b)})`}
                 {row.comparability !== "none" && (
                   <span className={`${chipClass} ${COMPARABILITY_CHIP[row.comparability]} ml-1.5`}>
                     {COMPARABILITY_LABELS[row.comparability]}
@@ -132,6 +146,7 @@ export function PhsDetailDialog({
                 )}
               </dd>
               {row.population && <dd className={mutedClass}>{POPULATION_TITLES[row.population]}</dd>}
+              {row.caveat && <dd className={mutedClass}>หมายเหตุ: {row.caveat}</dd>}
             </div>
             <div>
               <dt className="font-semibold">{t.provinceDetail}</dt>
@@ -188,7 +203,7 @@ export function PhsDetailDialog({
                 <tbody>
                   <tr className={trClass}>
                     <th scope="row" className={`${tdClass} text-left font-semibold`}>{t.ownTag} (A)</th>
-                    <td className={tdRightClass}>{h ? cell(h.b) : "-"}</td>
+                    <td className={tdRightClass}>{h && !hidden ? cell(h.b) : "-"}</td>
                     {months.map((m) => {
                       const v = hospitalByMonth.get(m);
                       return (
@@ -197,7 +212,7 @@ export function PhsDetailDialog({
                         </td>
                       );
                     })}
-                    <td className={`${tdRightClass} font-semibold`}>{h ? cell(h.a) : "-"}</td>
+                    <td className={`${tdRightClass} font-semibold`}>{h && !hidden ? cell(h.a) : "-"}</td>
                     <td className={`${tdRightClass} font-semibold`}>{h ? formatRate(h.rate, row.formula) : "-"}</td>
                   </tr>
                   {showB && h && (

@@ -2,10 +2,11 @@ import { after, connection } from "next/server";
 import { AlertTriangle, CalendarDays, Clock, Landmark } from "lucide-react";
 import { HDC_MIN_FISCAL_YEAR, isDistrictKpiCode } from "@/lib/kpi/district-areas";
 import { fiscalYearOf, todayIsoDate } from "@/lib/kpi/fiscal-year";
+import { hasApprovedSession } from "@/lib/auth/guard";
 import { getPhsDistrictDashboard, type PhsDistrictDashboardData } from "@/lib/kpi/phs/district";
 import { autoSyncIfStale } from "@/lib/kpi/phs/province-sync";
 import { FiscalYearSelect } from "../FiscalYearSelect";
-import { formatThaiDate } from "../format";
+import { formatThaiDate, formatThaiMonthShort } from "../format";
 import { buildDistrictExtraRows } from "./district-extra";
 import { DistrictExtraDetailButton } from "./DistrictExtraDetailButton";
 import { DistrictPhsTable } from "./DistrictPhsTable";
@@ -14,10 +15,11 @@ import { PhsExtraTable } from "./PhsExtraTable";
 import { extraRowsExcel, formatDateTime, PHS_VIEW_TEXT } from "./phs-format";
 
 /**
- * /district "ตัวชี้วัดทั้งอำเภอ": the provincial PHS-KPI list with the
- * district's own results from the district HDC database (never HOSxP),
- * next to the result the province reports for อ.บางระกำ (reference), then
- * the extra district HDC indicators. Same layout as /hospital (PhsDashboard).
+ * /district "ตัวชี้วัดทั้งอำเภอ": the PHS-KPIs that the district HDC
+ * database (43 files, never HOSxP) can compute, with the district HDC
+ * result as the main result (status, cards, Excellence) and the result the
+ * province reports for อ.บางระกำ as a reference column only, then the extra
+ * district HDC indicators. Same layout as /hospital (PhsDashboard).
  * HDC starts with FY2569, as does the provincial system.
  */
 const MIN_FISCAL_YEAR = HDC_MIN_FISCAL_YEAR;
@@ -46,9 +48,32 @@ const buildHref = (fy: number) => `${BASE_PATH}?fy=${fy}`;
 
 function provinceLine(d: PhsDistrictDashboardData): string {
   const p = d.province;
-  if (!p.available) return "ผลจังหวัด: ฐานข้อมูลภายในไม่พร้อมใช้งาน";
-  if (!p.hasSnapshot) return "ผลจังหวัด: ยังไม่เคยดึงข้อมูล";
-  return `ผลจังหวัด ดึงล่าสุด ${formatDateTime(p.lastSyncAt)} (ข้อมูลเปลี่ยนล่าสุด ${formatDateTime(p.storedAt)})`;
+  if (!p.available) return "ผลจังหวัด (อ้างอิง): ฐานข้อมูลภายในไม่พร้อมใช้งาน";
+  if (!p.hasSnapshot) return "ผลจังหวัด (อ้างอิง): ยังไม่เคยดึงข้อมูล";
+  return `ผลจังหวัด (อ้างอิง) ดึงล่าสุด ${formatDateTime(p.lastSyncAt)} (ข้อมูลเปลี่ยนล่าสุด ${formatDateTime(p.storedAt)})`;
+}
+
+/** "ข้อมูลถึง" of the HDC result: the latest data date of any unit (else the cutoff). */
+function hdcAsOf(d: PhsDistrictDashboardData): string {
+  return d.latestData
+    ? `ข้อมูลถึง ${formatThaiDate(d.latestData)}`
+    : `ข้อมูล ณ ${formatThaiDate(d.dataAsOf)}`;
+}
+
+/** One-line warning: units that have not sent data of the cutoff month. */
+function laggingLine(d: PhsDistrictDashboardData): { text: string; title: string } | null {
+  const units = d.laggingUnits;
+  if (units.length === 0) return null;
+  const month = formatThaiMonthShort(d.dataAsOf.slice(0, 7));
+  const oldest = units[0].lastServiceDate;
+  return {
+    text:
+      `ข้อมูลยังไม่ครบ: ${units.length} จาก ${d.unitCount} หน่วยบริการยังไม่ส่งข้อมูลถึงเดือน ${month}` +
+      (oldest ? ` (เก่าสุดถึง ${formatThaiDate(oldest)})` : " (บางหน่วยยังไม่มีข้อมูลของปีงบนี้)"),
+    title: units
+      .map((u) => `${u.name} (${u.hospcode}): ${u.lastServiceDate ? formatThaiDate(u.lastServiceDate) : "ไม่มีข้อมูล"}`)
+      .join("\n"),
+  };
 }
 
 export async function DistrictPhsDashboard({
@@ -76,9 +101,11 @@ export async function DistrictPhsDashboard({
   // Daily refresh of the provincial snapshot (shared with /hospital), after the response.
   after(() => autoSyncIfStale(fiscalYear));
 
+  // Session of THIS request (outside any cache): small cells / STEMI only with login.
+  const loggedIn = await hasApprovedSession();
   let data: PhsDistrictDashboardData | null = null;
   try {
-    data = await getPhsDistrictDashboard(fiscalYear);
+    data = await getPhsDistrictDashboard(fiscalYear, { loggedIn });
   } catch {
     data = null;
   }
@@ -114,9 +141,10 @@ export async function DistrictPhsDashboard({
       ) : null,
     ]),
   );
-  const own = data.rows.filter((r) => r.hospital && !r.hospital.error);
+  const own = data.rows.filter((r) => r.hospital && !r.hospital.error && !r.hospital.suppressed);
   const noHdcData = own.length > 0 && own.every((r) => r.hospital?.b === 0);
-  const subtitle = `ผล HDC ข้อมูล ณ ${formatThaiDate(data.dataAsOf)} · ${provinceLine(data)}`;
+  const subtitle = `ผล HDC ทั้งอำเภอ (43 แฟ้ม) ${hdcAsOf(data)} · ${provinceLine(data)}`;
+  const lagging = laggingLine(data);
 
   return (
     <div className="space-y-4">
@@ -129,9 +157,18 @@ export async function DistrictPhsDashboard({
             </span>
             <span className="inline-flex items-center gap-1.5 text-zinc-700 dark:text-zinc-300">
               <Clock aria-hidden="true" className="h-4 w-4 text-brand-700 dark:text-brand-300" />
-              ผล HDC ทั้งอำเภอ ข้อมูล ณ {formatThaiDate(data.dataAsOf)}
+              ผล HDC ทั้งอำเภอ (43 แฟ้ม) {hdcAsOf(data)}
             </span>
           </div>
+          {lagging && (
+            <span
+              title={lagging.title}
+              className="inline-flex items-center gap-1.5 text-xs text-amber-800 dark:text-amber-300"
+            >
+              <AlertTriangle aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              {lagging.text}
+            </span>
+          )}
           <span className="inline-flex items-center gap-1.5 text-xs text-zinc-700 dark:text-zinc-300">
             <Landmark aria-hidden="true" className="h-3.5 w-3.5 text-brand-700 dark:text-brand-300" />
             {provinceLine(data)} · แหล่ง kpi.plkhealth.go.th
@@ -177,6 +214,15 @@ export async function DistrictPhsDashboard({
         detailCodes={data.detailCodes}
         ownNotes={data.ownNotes}
         initialOpenId={initialOpenId}
+        footnote={
+          <>
+            {data.hiddenCount > 0 &&
+              `ไม่แสดงตัวชี้วัด PHS-KPI ระดับอำเภออีก ${data.hiddenCount} ตัว เพราะไม่มีข้อมูลใน 43 แฟ้มที่คำนวณได้ (ผลประเมิน ระบบอื่น หรือข้อมูลไม่พอ) ดูผลที่จังหวัดรายงานได้ที่ kpi.plkhealth.go.th · `}
+            {data.loggedIn
+              ? "เข้าสู่ระบบแล้ว: แสดง A / B ทุกตัว"
+              : "ตัวที่มีจำนวนน้อย (1–4) แสดงเฉพาะอัตราและสถานะ เข้าสู่ระบบเพื่อดู A / B"}
+          </>
+        }
       />
       <PhsExtraTable rows={extraRows} view="district" actions={actions} />
     </div>

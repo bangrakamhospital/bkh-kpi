@@ -61,12 +61,17 @@ export const COMPARABILITY_LABELS: Record<PhsComparability, string> = {
   direct: "เทียบได้ตรง",
   part: "ส่วนของอำเภอ",
   differs: "นิยามต่าง",
+  close: "นิยามใกล้เคียง",
   none: "",
 };
+
+/** Shown instead of "A / B" of a small-cell result (/district, not logged in). */
+export const SUPPRESSED_COUNTS = "A / B ปกปิด (จำนวนน้อย)";
 
 export const COMPARABILITY_CHIP: Record<PhsComparability, string> = {
   direct: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300",
   part: "bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300",
+  close: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300",
   differs: "bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200",
   none: "",
 };
@@ -171,16 +176,16 @@ export const PHS_VIEW_TEXT: Record<PhsView, PhsViewText> = {
     own: "ผล HDC",
     ownTag: "HDC",
     ownCount: (n) => `มีผลทั้งอำเภอจาก HDC ${n} ตัว`,
-    ownColumn: "ผล HDC (ทั้งอำเภอ)",
-    ownDetail: (d) => `ผล HDC ทั้งอำเภอ (ข้อมูล ณ ${d})`,
-    ownMissing: "ยังไม่ได้คำนวณจาก HDC ในหน้านี้",
-    pendingByOwn: "ตามผล HDC (จังหวัดยังไม่รายงาน)",
+    ownColumn: "ผล HDC ทั้งอำเภอ (ผลหลัก)",
+    ownDetail: (d) => `ผล HDC ทั้งอำเภอ (ผลหลัก, ตัดข้อมูล ณ ${d})`,
+    ownMissing: "ต้องเข้าสู่ระบบเพื่อดูผล HDC ของตัวชี้วัดนี้ (จำนวนน้อย)",
+    pendingByOwn: "",
     ownFilter: "มีผล HDC",
     definitionTitle: "นิยามผล HDC",
     groupLabels: {
-      A: "A คำนวณจาก HDC ของอำเภอ",
-      B: "B HDC มีข้อมูลแต่นิยามต่าง ไม่นำมาเทียบ",
-      C: "C ใช้ผลที่จังหวัดรายงาน",
+      A: "คำนวณจาก HDC 43 แฟ้มของอำเภอ",
+      B: "ไม่แสดงในหน้านี้",
+      C: "ไม่แสดงในหน้านี้",
     },
     monthlyOwnNote: () => "HDC = ยอดสะสมทั้งปีงบ ไม่มีรายเดือน (แสดง B, รวม A และอัตรา)",
     provinceColumn: "ผลจังหวัด (อ้างอิง)",
@@ -190,8 +195,9 @@ export const PHS_VIEW_TEXT: Record<PhsView, PhsViewText> = {
     excelTitle: (fy) => `ตัวชี้วัดจังหวัดพิษณุโลก (PHS-KPI) ปีงบประมาณ ${fy} — อำเภอบางระกำ`,
     populationExcel: "ประชากร",
     excelNotes: [
-      "ผล HDC คำนวณจากฐาน HDC (43 แฟ้ม) ของอำเภอ ทุกหน่วยบริการ 11 ตำบล (ข้อมูลล่าช้าตามการส่งของแต่ละหน่วย) ผลจังหวัดเป็นค่าที่อำเภอรายงานในระบบของจังหวัด (อ้างอิง)",
-      "หน้านี้ไม่ใช้ข้อมูล HOSxP ตัวเลขจึงอาจต่างจากแท็บตัวชี้วัดในโรงพยาบาล",
+      "ผล HDC (ผลหลัก ใช้กำหนดสถานะ) คำนวณจากฐาน HDC (43 แฟ้ม) ของอำเภอ ทุกหน่วยบริการ 11 ตำบล (ข้อมูลล่าช้าตามการส่งของแต่ละหน่วย และไม่มีบริการที่ได้รับนอกอำเภอ) ผลจังหวัดเป็นค่าที่อำเภอรายงานในระบบของจังหวัด (อ้างอิงเท่านั้น)",
+      "แสดงเฉพาะตัวชี้วัดที่คำนวณจาก 43 แฟ้มได้ หน้านี้ไม่ใช้ข้อมูล HOSxP ตัวเลขจึงอาจต่างจากแท็บตัวชี้วัดในโรงพยาบาล",
+      "ตัวที่มีจำนวนน้อย (1–4) ไม่แสดง A / B เมื่อไม่ได้เข้าสู่ระบบ",
       "ค่าสรุปเท่านั้น ไม่มีข้อมูลรายบุคคล",
     ],
     extraTitle: "ตัวชี้วัดเพิ่มเติมของอำเภอ (ไม่อยู่ใน PHS-KPI)",

@@ -1,7 +1,7 @@
 /**
  * Display rows of the extra district indicators (HDC, not compared with a
- * PHS-KPI) on /district, numbered อ.1–อ.9: DM / HT / CX / BR screening,
- * CKD5 new cases and the RLU repeat-within-90-days indicators. Pure and
+ * PHS-KPI) on /district, numbered อ.1–อ.5: DM / HT / CX / BR screening
+ * and CKD5 new cases. Pure and
  * server-safe; the page builds these on the server from the district
  * results (whose tambon / village rows never reach the client here; the
  * popup loads its own breakdown when opened).
