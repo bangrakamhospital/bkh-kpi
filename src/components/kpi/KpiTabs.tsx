@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useSyncExternalStore } from "react";
-import { Building2, Clock, FileCheck2, HandCoins, HeartPulse, MapPinned, Target, Truck, Users } from "lucide-react";
+import { useWaitHref } from "./wait-links";
+import { BedDouble, Building2, Clock, FileCheck2, HandCoins, HeartPulse, MapPinned, Target, Truck, Users } from "lucide-react";
 
 const TABS = [
   { href: "/", label: "ผู้รับบริการ", Icon: Users },
@@ -16,31 +16,14 @@ const TABS = [
   { href: "/f43", label: "ตรวจ 43 แฟ้ม", Icon: FileCheck2 },
 ] as const;
 
-/** Waiting-time dashboard (bkh-wait): same host as this app, port 84, OPD page. */
-const WAIT_PORT = 84;
-const WAIT_PATH = "/opd";
-
 const tabClass =
   "-mb-px inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 const idleClass = "border-transparent text-brand-100 hover:border-white/50 hover:text-white";
 
-const noSubscribe = () => () => {};
-
-/**
- * Link to bkh-wait on the host name the user opened this app with (IP or
- * name), so it works on every address. Browser only: null on the server.
- */
-function useWaitHref(): string | null {
-  return useSyncExternalStore(
-    noSubscribe,
-    () => `https://${window.location.hostname}:${WAIT_PORT}${WAIT_PATH}`,
-    () => null,
-  );
-}
-
 export function KpiTabs() {
   const pathname = usePathname();
-  const waitHref = useWaitHref();
+  const waitHref = useWaitHref("opd");
+  const bedsHref = useWaitHref("beds");
 
   return (
     <nav aria-label="หมวดตัวชี้วัด">
@@ -65,6 +48,14 @@ export function KpiTabs() {
             <a href={waitHref} className={`${tabClass} ${idleClass}`}>
               <Clock aria-hidden="true" className="h-4 w-4 shrink-0" />
               การรอคอย
+            </a>
+          </li>
+        )}
+        {bedsHref && (
+          <li>
+            <a href={bedsHref} className={`${tabClass} ${idleClass}`}>
+              <BedDouble aria-hidden="true" className="h-4 w-4 shrink-0" />
+              เตียงผู้ป่วย
             </a>
           </li>
         )}

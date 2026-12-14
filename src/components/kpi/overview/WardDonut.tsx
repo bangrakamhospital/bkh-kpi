@@ -1,5 +1,6 @@
 import type { OverviewRange, WardOccupancy } from "@/lib/kpi/overview-types";
 import { formatNumber } from "../format";
+import { BedBoardLink } from "./BedBoardLink";
 import { ExcelDownloadButton } from "./ExcelDownloadButton";
 import { periodFileSuffix, periodSubtitle } from "./export-utils";
 import {
@@ -140,6 +141,7 @@ export function WardDonut({
           <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-800 dark:bg-brand-900 dark:text-brand-100">
             {formatNumber(wards.length)} หอ · {formatNumber(days)} วัน
           </span>
+          <BedBoardLink />
           <ExcelDownloadButton
             data={{
               fileName: `ผู้ป่วยในตามหอผู้ป่วย_${periodFileSuffix(range)}`,
