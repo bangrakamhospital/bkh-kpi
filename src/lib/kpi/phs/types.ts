@@ -29,10 +29,19 @@ export type PhsGroup = "A" | "B" | "C";
  */
 export type PhsComparability = "direct" | "part" | "differs" | "none";
 
-/** Population label shown next to the hospital figure. */
-export type PhsPopulation = "hospital" | "catchment";
+/**
+ * Population label shown next to the own figure: hospital / catchment on
+ * /hospital (HOSxP), district = the whole district on /district (HDC).
+ */
+export type PhsPopulation = "hospital" | "catchment" | "district";
 
 export type PhsStatus = "pass" | "fail" | "pending";
+
+/**
+ * Page that shows the PHS-KPI list: /hospital (own result = HOSxP) or
+ * /district (own result = the district HDC database, never HOSxP).
+ */
+export type PhsView = "hospital" | "district";
 
 /** Where the status of a row comes from. */
 export type PhsStatusSource = "hospital" | "province" | "none";
@@ -139,7 +148,11 @@ export interface HospitalResults {
   screening: ScreeningKpiResult | null;
 }
 
-/** One row of the page table (registry + province + hospital). */
+/**
+ * One row of the page table (registry + province + own result). The
+ * `hospital*` fields hold the page's own computed result: HOSxP on
+ * /hospital, the district HDC database on /district (see PhsView).
+ */
 export interface PhsRow {
   id: string;
   name: string;

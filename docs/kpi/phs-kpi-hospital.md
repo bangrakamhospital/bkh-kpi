@@ -27,6 +27,8 @@
 | API admin | `POST /api/kpi/phs/sync` |
 | ฐานข้อมูล | `db/erp/migrations/005_phs_kpi_snapshot.sql` |
 
+หน้า `/district` ใช้ component ชุดเดียวกัน (prop `view="district"`) กับผลจาก HDC ของอำเภอ ดู `phs-kpi-district.md`
+
 ## กลุ่มความเป็นไปได้
 
 - **A** คำนวณจาก HOSxP ได้ (17 ตัว) ระยะ 1 มีผล รพ. 13 ตัว: 07.1, 07.2, 11, 14, 15.1, 16, 26.1–26.7 ส่วน 02, 07.3, 07.4, 09 อยู่ระยะถัดไป

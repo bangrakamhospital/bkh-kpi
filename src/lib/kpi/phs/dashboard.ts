@@ -12,6 +12,7 @@ import {
   feasibilityOf,
   PHS_FALLBACK_FISCAL_YEAR,
   PHS_FALLBACK_KPIS,
+  type PhsFeasibility,
 } from "./registry";
 import { DISTRICT_LEVEL } from "./province-schema";
 import type {
@@ -34,8 +35,8 @@ import type {
  * province ("statusSource"), shown as the secondary "ตามผล รพ." figures.
  */
 
-/** Snapshot read, cached briefly so a new sync shows up within minutes. */
-async function loadProvince(fiscalYear: number): Promise<ProvinceData> {
+/** Snapshot read, cached briefly so a new sync shows up within minutes. Shared by /hospital and /district. */
+export async function loadProvince(fiscalYear: number): Promise<ProvinceData> {
   "use cache";
   cacheTag(PHS_PROVINCE_CACHE_TAG);
   const data = await readProvinceData(fiscalYear);
@@ -44,17 +45,22 @@ async function loadProvince(fiscalYear: number): Promise<ProvinceData> {
   return data;
 }
 
+/**
+ * Rows of the district-level KPIs. `hospital` = the page's own results
+ * (HOSxP on /hospital, HDC on /district) and `feasibility` its registry.
+ */
 export function buildRows(
   kpis: readonly ProvinceKpiMeta[],
   province: ProvinceData,
-  hospital: HospitalResults | null,
+  hospital: Pick<HospitalResults, "results"> | null,
+  feasibility: (id: string) => PhsFeasibility = feasibilityOf,
 ): PhsRow[] {
   return kpis
     .filter((k) => k.areaLevel === DISTRICT_LEVEL)
     .slice()
     .sort((x, y) => compareKpiId(x.id, y.id))
     .map((k): PhsRow => {
-      const f = feasibilityOf(k.id);
+      const f = feasibility(k.id);
       const h = hospital?.results[k.id] ?? null;
       const p = province.snapshot?.reports[k.id] ?? null;
       const hospitalUsable = h !== null && h.error === undefined && h.rate !== null;
@@ -113,20 +119,29 @@ export async function getPhsDashboard(fiscalYear: number): Promise<PhsDashboardD
     loadProvince(fiscalYear),
     getPhsHospitalResults(fiscalYear),
   ]);
-  const kpis = province.snapshot?.kpis ?? PHS_FALLBACK_KPIS;
   return {
     fiscalYear,
     screening: hospital.screening,
     months: fiscalYearRange(fiscalYear).months,
-    rows: buildRows(kpis, province, hospital),
+    rows: buildRows(provinceKpis(province), province, hospital),
     hospital: { dataAsOf: hospital.dataAsOf, updatedAt: hospital.updatedAt },
-    province: {
-      storedAt: province.storedAt,
-      lastSyncAt: province.lastSyncAt,
-      lastFailureAt: province.lastFailureAt,
-      available: province.available,
-      hasSnapshot: province.snapshot !== null,
-      fallbackYear: province.snapshot ? null : PHS_FALLBACK_FISCAL_YEAR,
-    },
+    province: provinceStatus(province),
+  };
+}
+
+/** KPI list of the snapshot, else the FY2569 definitions of the registry. */
+export function provinceKpis(province: ProvinceData): readonly ProvinceKpiMeta[] {
+  return province.snapshot?.kpis ?? PHS_FALLBACK_KPIS;
+}
+
+/** Snapshot state shown in the page header. */
+export function provinceStatus(province: ProvinceData): PhsDashboardData["province"] {
+  return {
+    storedAt: province.storedAt,
+    lastSyncAt: province.lastSyncAt,
+    lastFailureAt: province.lastFailureAt,
+    available: province.available,
+    hasSnapshot: province.snapshot !== null,
+    fallbackYear: province.snapshot ? null : PHS_FALLBACK_FISCAL_YEAR,
   };
 }

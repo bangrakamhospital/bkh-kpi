@@ -82,7 +82,7 @@ export function CenterDataHeader({
   );
 }
 
-/** Same message as DistrictScreening: HDC has no data for this FY yet. */
+/** HDC has no data for this FY yet (same wording as the /district page notice). */
 export function NoDataNotice({ tryHref }: { tryHref: string }) {
   return (
     <div

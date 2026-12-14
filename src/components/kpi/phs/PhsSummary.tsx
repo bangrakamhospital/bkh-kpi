@@ -1,7 +1,8 @@
 import type { LucideIcon } from "lucide-react";
 import { CheckCircle2, Clock3, ListChecks, Percent, XCircle } from "lucide-react";
 import { EXCELLENCE_LABELS, EXCELLENCE_ORDER } from "@/lib/kpi/phs/registry";
-import type { PhsRow } from "@/lib/kpi/phs/types";
+import type { PhsRow, PhsView } from "@/lib/kpi/phs/types";
+import { PHS_VIEW_TEXT } from "./phs-format";
 
 interface Tally {
   total: number;
@@ -10,7 +11,7 @@ interface Tally {
   pending: number;
 }
 
-/** by "main" = province first, else hospital; "hospital" = hospital result first, else province. */
+/** by "main" = province first, else own result; "hospital" = own result (HOSxP / HDC) first, else province. */
 function tally(rows: readonly PhsRow[], by: "main" | "hospital"): Tally {
   const t: Tally = { total: rows.length, pass: 0, fail: 0, pending: 0 };
   for (const r of rows) t[by === "main" ? r.mainStatus : r.status] += 1;
@@ -50,46 +51,53 @@ function Card({
   );
 }
 
-export function PhsSummaryCards({ rows }: { rows: readonly PhsRow[] }) {
+export function PhsSummaryCards({
+  rows,
+  view = "hospital",
+}: {
+  rows: readonly PhsRow[];
+  view?: PhsView;
+}) {
+  const own = PHS_VIEW_TEXT[view];
   const t = tally(rows, "main");
   const h = tally(rows, "hospital");
   const byHospital = rows.filter((r) => r.hospitalStatus !== null).length;
   const filled = rows.filter((r) => r.mainSource === "hospital").length;
-  const basis = filled > 0 ? `ตามจังหวัด (ยังไม่รายงานใช้ผล รพ. ${filled} ตัว)` : "ตามจังหวัด";
+  const basis = filled > 0 ? `ตามจังหวัด (ยังไม่รายงานใช้${own.own} ${filled} ตัว)` : "ตามจังหวัด";
   return (
     <section aria-label="สรุปผลตัวชี้วัด" className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
       <Card
         title="ตัวชี้วัดที่เกี่ยวข้อง"
         value={String(t.total)}
-        sub={`มีผล รพ. จาก HOSxP ${byHospital} ตัว`}
+        sub={own.ownCount(byHospital)}
         Icon={ListChecks}
         tone="bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300"
       />
       <Card
         title="ผ่านเกณฑ์"
         value={String(t.pass)}
-        sub={`${basis} · ตามผล รพ. ${h.pass}`}
+        sub={`${basis} · ตาม${own.own} ${h.pass}`}
         Icon={CheckCircle2}
         tone="bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
       />
       <Card
         title="ไม่ผ่านเกณฑ์"
         value={String(t.fail)}
-        sub={`${basis} · ตามผล รพ. ${h.fail}`}
+        sub={`${basis} · ตาม${own.own} ${h.fail}`}
         Icon={XCircle}
         tone="bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300"
       />
       <Card
         title="รอประเมิน"
         value={String(t.pending)}
-        sub={`${basis} · ตามผล รพ. ${h.pending}`}
+        sub={`${basis} · ตาม${own.own} ${h.pending}`}
         Icon={Clock3}
         tone="bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300"
       />
       <Card
         title="ร้อยละความสำเร็จ"
         value={`${successPct(t)}%`}
-        sub={`${basis} · ตามผล รพ. ${successPct(h)}%`}
+        sub={`${basis} · ตาม${own.own} ${successPct(h)}%`}
         Icon={Percent}
         tone="bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300"
       />
@@ -97,7 +105,7 @@ export function PhsSummaryCards({ rows }: { rows: readonly PhsRow[] }) {
   );
 }
 
-function ExcellenceCard({ title, t, h }: { title: string; t: Tally; h: Tally }) {
+function ExcellenceCard({ title, t, h, own }: { title: string; t: Tally; h: Tally; own: string }) {
   return (
     <div className="min-w-0 rounded-xl border border-zinc-200 bg-surface p-3 shadow-sm dark:border-zinc-800">
       <div className="flex items-start justify-between gap-2">
@@ -130,14 +138,21 @@ function ExcellenceCard({ title, t, h }: { title: string; t: Tally; h: Tally }) 
       </dl>
       {(h.pass !== t.pass || h.fail !== t.fail) && (
         <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
-          ตามผล รพ.: ผ่าน {h.pass} · ไม่ผ่าน {h.fail} · {successPct(h)}%
+          ตาม{own}: ผ่าน {h.pass} · ไม่ผ่าน {h.fail} · {successPct(h)}%
         </p>
       )}
     </div>
   );
 }
 
-export function PhsExcellenceSummary({ rows }: { rows: readonly PhsRow[] }) {
+export function PhsExcellenceSummary({
+  rows,
+  view = "hospital",
+}: {
+  rows: readonly PhsRow[];
+  view?: PhsView;
+}) {
+  const own = PHS_VIEW_TEXT[view].own;
   return (
     <section aria-labelledby="phs-excellence" className="space-y-2">
       <h2 id="phs-excellence" className="text-base font-semibold">
@@ -150,9 +165,10 @@ export function PhsExcellenceSummary({ rows }: { rows: readonly PhsRow[] }) {
             title={EXCELLENCE_LABELS[code]}
             t={tally(rows.filter((r) => r.excellence === code), "main")}
             h={tally(rows.filter((r) => r.excellence === code), "hospital")}
+            own={own}
           />
         ))}
-        <ExcellenceCard title="รวมทั้งหมด" t={tally(rows, "main")} h={tally(rows, "hospital")} />
+        <ExcellenceCard title="รวมทั้งหมด" t={tally(rows, "main")} h={tally(rows, "hospital")} own={own} />
       </div>
     </section>
   );

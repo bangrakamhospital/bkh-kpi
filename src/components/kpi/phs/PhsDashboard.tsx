@@ -12,7 +12,7 @@ import { PhsSyncButton } from "./PhsSyncButton";
 import { PhsExtraTable } from "./PhsExtraTable";
 import { PhsTable } from "./PhsTable";
 import { buildExtraRows, phsVillageLinks } from "./screening-links";
-import { formatDateTime } from "./phs-format";
+import { extraRowsExcel, formatDateTime } from "./phs-format";
 
 /**
  * Oldest selectable year = the screening dashboard's (one selector for the
@@ -156,7 +156,7 @@ export async function PhsDashboard({
         dataAsOf={dataAsOf}
         subtitle={subtitle}
         villageLinks={villageLinks}
-        extraRows={extraRows}
+        extraExcel={extraRowsExcel(extraRows, "hospital")}
       />
       <PhsExtraTable rows={extraRows} />
     </div>

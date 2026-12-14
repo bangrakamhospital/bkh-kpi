@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { formulaLabel, STATUS_LABELS } from "@/lib/kpi/phs/rate";
 import { EXCELLENCE_LABELS } from "@/lib/kpi/phs/registry";
-import type { PhsRow } from "@/lib/kpi/phs/types";
+import type { PhsRow, PhsView } from "@/lib/kpi/phs/types";
 import { formatThaiDate, formatThaiMonthShort } from "../format";
 import { chipClass, mutedClass, tdClass, tdRightClass, thClass, thRightClass, trClass } from "../overview/table-styles";
 import {
@@ -12,7 +12,7 @@ import {
   COMPARABILITY_LABELS,
   formatCount,
   formatRate,
-  GROUP_LABELS,
+  PHS_VIEW_TEXT,
   POPULATION_TITLES,
   STATUS_CHIP,
 } from "./phs-format";
@@ -23,24 +23,30 @@ import type { VillageLink } from "./screening-links";
 const cell =(v: number | null | undefined) => formatCount(v);
 
 /**
- * Popup of one KPI: definitions, hospital vs provincial figures and the
- * monthly table (hospital = month of the event, province = month the
- * district reported). Aggregates only.
+ * Popup of one KPI: definitions, own (hospital / district HDC) vs
+ * provincial figures and the monthly table (hospital = month of the event,
+ * province = month the district reported). Aggregates only.
  */
 export function PhsDetailDialog({
+  view = "hospital",
   row,
   months,
   dataAsOf,
   village,
+  extra,
   onClose,
 }: {
+  view?: PhsView;
   row: PhsRow;
   months: string[];
   dataAsOf: string;
   /** Village breakdown of the matching screening indicator (loaded on open). */
   village: VillageLink | null;
+  /** Extra section under the definitions (e.g. the district breakdown). */
+  extra?: ReactNode;
   onClose: () => void;
 }) {
+  const t = PHS_VIEW_TEXT[view];
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
@@ -103,7 +109,7 @@ export function PhsDetailDialog({
                 {row.provinceStatus === "pending" ? "จังหวัด (ยังไม่รายงาน)" : "ตามจังหวัด"}
                 {row.hospitalStatus && (
                   <>
-                    · ผล รพ.
+                    · {t.own}
                     <span className={`${chipClass} ${STATUS_CHIP[row.hospitalStatus]}`}>
                       {STATUS_LABELS[row.hospitalStatus]}
                     </span>
@@ -112,10 +118,10 @@ export function PhsDetailDialog({
               </dd>
             </div>
             <div>
-              <dt className="font-semibold">ผล รพ. (HOSxP, ข้อมูล ณ {formatThaiDate(dataAsOf)})</dt>
+              <dt className="font-semibold">{t.ownDetail(formatThaiDate(dataAsOf))}</dt>
               <dd>
                 {row.hospital === null
-                  ? "ยังไม่มีผล รพ. ในระยะนี้"
+                  ? t.ownMissing
                   : row.hospital.error
                     ? row.hospital.error
                     : `${formatRate(row.hospital.rate, row.formula)} (A ${formatCount(row.hospital.a)} / B ${formatCount(row.hospital.b)})`}
@@ -128,7 +134,7 @@ export function PhsDetailDialog({
               {row.population && <dd className={mutedClass}>{POPULATION_TITLES[row.population]}</dd>}
             </div>
             <div>
-              <dt className="font-semibold">ผลอำเภอบางระกำ (จังหวัดรายงาน, อ้างอิง)</dt>
+              <dt className="font-semibold">{t.provinceDetail}</dt>
               <dd>
                 {p
                   ? `${formatRate(p.rate, row.formula)} (A ${formatCount(p.a)} / B ${formatCount(p.b)})`
@@ -136,10 +142,14 @@ export function PhsDetailDialog({
               </dd>
             </div>
             <div className="sm:col-span-2">
-              <dt className="font-semibold">นิยามผล รพ. ({GROUP_LABELS[row.group]})</dt>
+              <dt className="font-semibold">
+                {t.definitionTitle} ({t.groupLabels[row.group]})
+              </dt>
               <dd className="whitespace-pre-line">{row.definition?.split(" | ").join("\n") ?? "-"}</dd>
             </div>
           </dl>
+
+          {extra}
 
           {village && (
             <div className="flex flex-wrap items-center gap-3 rounded-lg border border-brand-200 bg-brand-50/60 p-3 dark:border-brand-800 dark:bg-brand-900/20">
@@ -156,7 +166,7 @@ export function PhsDetailDialog({
           <div>
             <h3 className="text-sm font-semibold">รายเดือน ต.ค.–ก.ย.</h3>
             <p className={mutedClass}>
-              รพ. = จำนวน A ตามเดือนที่เกิดเหตุการณ์ (ไม่สะสม){showB ? " และ B ตามเดือน" : ""} · จังหวัด = ค่าที่อำเภอรายงานในเดือนนั้น
+              {t.monthlyOwnNote(showB)} · จังหวัด = ค่าที่อำเภอรายงานในเดือนนั้น
               (หลายตัวรายงานรวมไว้เดือนเดียวหรือรายไตรมาส)
               {hasSuppressed ? " · \"<5\" = ปกปิดจำนวน 1–4 ราย" : ""}
             </p>
@@ -177,7 +187,7 @@ export function PhsDetailDialog({
                 </thead>
                 <tbody>
                   <tr className={trClass}>
-                    <th scope="row" className={`${tdClass} text-left font-semibold`}>รพ. (A)</th>
+                    <th scope="row" className={`${tdClass} text-left font-semibold`}>{t.ownTag} (A)</th>
                     <td className={tdRightClass}>{h ? cell(h.b) : "-"}</td>
                     {months.map((m) => {
                       const v = hospitalByMonth.get(m);
@@ -192,7 +202,7 @@ export function PhsDetailDialog({
                   </tr>
                   {showB && h && (
                     <tr className={trClass}>
-                      <th scope="row" className={`${tdClass} text-left font-semibold`}>รพ. (B)</th>
+                      <th scope="row" className={`${tdClass} text-left font-semibold`}>{t.ownTag} (B)</th>
                       <td className={tdRightClass}>{cell(h.b)}</td>
                       {months.map((m) => {
                         const v = hospitalByMonth.get(m);
