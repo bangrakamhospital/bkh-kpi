@@ -1,13 +1,13 @@
 import { FiscalYearSuspense } from "@/components/kpi/FiscalYearSuspense";
 import Image from "next/image";
-import { DistrictScreening } from "@/components/kpi/DistrictScreening";
+import { DistrictPhsDashboard } from "@/components/kpi/phs/DistrictPhsDashboard";
 import { KpiTabs } from "@/components/kpi/KpiTabs";
 import { DistrictSubNav } from "@/components/kpi/DistrictSubNav";
 import { PageViewAudit } from "@/components/audit/PageViewAudit";
 import { HeaderAuth } from "@/components/auth/HeaderAuth";
 
 export const metadata = {
-  title: "ภาพรวมอำเภอบางระกำ | โรงพยาบาลบางระกำ KPI",
+  title: "ตัวชี้วัดทั้งอำเภอบางระกำ | โรงพยาบาลบางระกำ KPI",
 };
 
 export default function DistrictPage(props: PageProps<"/district">) {
@@ -23,10 +23,10 @@ export default function DistrictPage(props: PageProps<"/district">) {
               โรงพยาบาลบางระกำ KPI
             </p>
             <h1 className="mt-0.5 text-sm font-semibold leading-5">
-              ตัวชี้วัดระดับอำเภอบางระกำ รายตำบล / รายหมู่
+              ตัวชี้วัดทั้งอำเภอบางระกำ — PHS-KPI จังหวัดพิษณุโลก และตัวชี้วัดเพิ่มเติมของอำเภอ
             </h1>
             <p className="text-xs text-brand-100">
-              คัดกรองเบาหวาน / ความดันโลหิตสูง การตรวจ HbA1c / LDL / Creatinine และ HbA1c / LDL ซ้ำภายใน 90 วัน ผู้ป่วยเบาหวาน, Cholesterol / Triglycerides ซ้ำภายใน 90 วัน ผู้ป่วยความดันโลหิตสูง, พัฒนาการเด็กปฐมวัย (DSPM) และเด็ก 0-5 ปีฟันดีไม่มีผุ ทั้ง 11 ตำบล
+              ผลอำเภอคำนวณจากฐาน HDC ทั้ง 11 ตำบล เทียบผลอำเภอบางระกำที่จังหวัดรายงาน พร้อมข้อมูลรายตำบล / รายหมู่
             </p>
           </div>
           <HeaderAuth />
@@ -41,7 +41,7 @@ export default function DistrictPage(props: PageProps<"/district">) {
       <main className="mx-auto -mt-8 w-full max-w-6xl flex-1 px-4 pb-8 sm:px-6">
         <PageViewAudit path="/district" searchParams={props.searchParams} />
         <FiscalYearSuspense searchParams={props.searchParams}>
-          <DistrictScreening searchParams={props.searchParams} />
+          <DistrictPhsDashboard searchParams={props.searchParams} />
         </FiscalYearSuspense>
       </main>
     </>

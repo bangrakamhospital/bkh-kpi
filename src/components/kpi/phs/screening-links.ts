@@ -41,10 +41,14 @@ export const CKD5_STATUS_LABELS: ScreeningStatusLabels = {
 export const EXTRA_CODES = ["DM", "HT", "CX", "BR"] as const satisfies readonly RatioCode[];
 export type ExtraCode = (typeof EXTRA_CODES)[number];
 
-/** One row of the "extra hospital KPIs" table (aggregates only). */
+/**
+ * One row of the "extra KPIs" table (aggregates only): the hospital's
+ * DM / HT / CX / BR (ExtraCode) on /hospital, the district's HDC
+ * indicators that are not PHS-KPIs on /district.
+ */
 export interface PhsExtraRow {
   no: number;
-  code: ExtraCode;
+  code: string;
   title: string;
   subtitle: string;
   /** e.g. "≥ 90%". */
@@ -58,6 +62,8 @@ export interface PhsExtraRow {
   status: PhsStatus;
   error: string | null;
   village: VillageLink | null;
+  /** Definition of the result (A / B / source), shown in the district popup. */
+  definition?: string;
 }
 
 const LOAD_ERROR = "ไม่สามารถดึงข้อมูลตัวชี้วัดนี้ได้";

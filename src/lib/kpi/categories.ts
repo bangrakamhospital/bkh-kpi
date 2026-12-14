@@ -51,11 +51,6 @@ export const KPI_CATEGORIES: readonly KpiCategory[] = [
   { id: "service-plan", number: 16, name: "Service Plan และบริการสุขภาพ" },
 ];
 
-/** Set to false to hide categories that have no indicators yet. */
-export const SHOW_EMPTY_CATEGORIES = true;
-
-export const EMPTY_CATEGORY_NOTE = "ยังไม่มีตัวชี้วัด";
-
 /** Category of every existing indicator (same codes on both tabs). */
 export const INDICATOR_CATEGORY: Record<ScreeningCode, CategoryId> = {
   DM: "dm",
@@ -81,6 +76,3 @@ export const DISTRICT_ONLY_CATEGORY: Record<DistrictOnlyCode, CategoryId> = {
   RLU_TG_REPEAT: "ht",
 };
 
-export function categoryAnchorId(id: CategoryId): string {
-  return `cat-${id}`;
-}

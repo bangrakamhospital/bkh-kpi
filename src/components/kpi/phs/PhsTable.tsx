@@ -1,11 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Info, Search } from "lucide-react";
 import { STATUS_LABELS } from "@/lib/kpi/phs/rate";
 import { EXCELLENCE_LABELS } from "@/lib/kpi/phs/registry";
-import type { PhsRow, PhsStatus } from "@/lib/kpi/phs/types";
-import { ExcelDownloadButton, type ExcelExport } from "../overview/ExcelDownloadButton";
+import type { PhsRow, PhsStatus, PhsView } from "@/lib/kpi/phs/types";
+import { ExcelDownloadButton, type ExcelCell, type ExcelExport } from "../overview/ExcelDownloadButton";
 import {
   chipClass,
   mutedClass,
@@ -19,12 +19,13 @@ import {
   trClass,
 } from "../overview/table-styles";
 import { PhsDetailDialog } from "./PhsDetailDialog";
-import type { PhsExtraRow, VillageLink } from "./screening-links";
+import type { VillageLink } from "./screening-links";
 import {
   COMPARABILITY_CHIP,
   COMPARABILITY_LABELS,
   formatCount,
   formatRate,
+  PHS_VIEW_TEXT,
   POPULATION_LABELS,
   POPULATION_TITLES,
   STATUS_CHIP,
@@ -40,25 +41,46 @@ function unique(values: string[]): string[] {
 }
 
 export interface PhsTableProps {
+  /** Page wording (default /hospital). */
+  view?: PhsView;
   rows: PhsRow[];
   months: string[];
   fiscalYear: number;
-  /** "YYYY-MM-DD" hospital data cutoff. */
+  /** "YYYY-MM-DD" cutoff of the own result. */
   dataAsOf: string;
   subtitle: string;
-  /** PHS-KPI id -> village breakdown of the matching screening indicator. */
-  villageLinks: Record<string, VillageLink>;
-  /** Extra hospital KPIs (not PHS-KPI): appended to the Excel export. */
-  extraRows: PhsExtraRow[];
+  /** PHS-KPI id -> village breakdown of the matching screening indicator (/hospital). */
+  villageLinks?: Record<string, VillageLink>;
+  /** Excel rows of the extra KPIs (not PHS-KPI), appended to the export (extraRowsExcel). */
+  extraExcel: ExcelCell[][];
+  /** Extra popup content of a row (e.g. the district breakdown), loaded on open. */
+  renderDetail?: (row: PhsRow) => ReactNode;
+  /** PHS-KPI id -> text shown instead of "-" when there is no own result. */
+  ownNotes?: Record<string, string>;
+  /** Row whose popup is open on the first render. */
+  initialOpenId?: string | null;
 }
 
-export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle, villageLinks, extraRows }: PhsTableProps) {
+export function PhsTable({
+  view = "hospital",
+  rows,
+  months,
+  fiscalYear,
+  dataAsOf,
+  subtitle,
+  villageLinks = {},
+  extraExcel,
+  renderDetail,
+  ownNotes = {},
+  initialOpenId = null,
+}: PhsTableProps) {
+  const t = PHS_VIEW_TEXT[view];
   const [q, setQ] = useState("");
   const [department, setDepartment] = useState("");
   const [type, setType] = useState("");
   const [status, setStatus] = useState<"" | PhsStatus>("");
   const [source, setSource] = useState<SourceFilter>("all");
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(initialOpenId);
 
   const departments = useMemo(() => unique(rows.map((r) => r.department)), [rows]);
   const types = useMemo(() => unique(rows.flatMap((r) => r.types)), [rows]);
@@ -77,8 +99,8 @@ export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle, village
   }, [rows, q, department, type, status, source]);
 
   const excel: ExcelExport = {
-    fileName: `ตัวชี้วัดจังหวัด-PHS-KPI-${fiscalYear}`,
-    title: `ตัวชี้วัดจังหวัดพิษณุโลก (PHS-KPI) ปีงบประมาณ ${fiscalYear} — โรงพยาบาลบางระกำ`,
+    fileName: `${t.excelFile}-${fiscalYear}`,
+    title: t.excelTitle(fiscalYear),
     subtitle,
     sheetName: `PHS-KPI ${fiscalYear}`,
     columns: [
@@ -87,17 +109,17 @@ export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle, village
       { header: "Excellence" },
       { header: "กลุ่มงาน" },
       { header: "เกณฑ์" },
-      { header: "ผล รพ. A", format: "int" },
-      { header: "ผล รพ. B", format: "int" },
-      { header: "ผล รพ. (อัตรา)" },
-      { header: "ประชากร รพ." },
+      { header: `${t.own} A`, format: "int" },
+      { header: `${t.own} B`, format: "int" },
+      { header: `${t.own} (อัตรา)` },
+      { header: t.populationExcel },
       { header: "การเทียบ" },
-      { header: "ผลอำเภอ (จังหวัด) A" },
-      { header: "ผลอำเภอ (จังหวัด) B" },
-      { header: "ผลอำเภอ (จังหวัด) อัตรา" },
+      { header: `${t.provinceExcel} A` },
+      { header: `${t.provinceExcel} B` },
+      { header: `${t.provinceExcel} อัตรา` },
       { header: "สถานะ" },
       { header: "สถานะ (จังหวัด)" },
-      { header: "สถานะ (ผล รพ.)" },
+      { header: `สถานะ (${t.own})` },
     ],
     rows: [
       ...filtered.map((r) => [
@@ -114,35 +136,14 @@ export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle, village
         r.province?.a ?? null,
         r.province?.b ?? null,
         r.province?.rate ?? null,
-        STATUS_LABELS[r.mainStatus] + (r.mainSource === "hospital" ? " (ผล รพ.)" : ""),
+        STATUS_LABELS[r.mainStatus] + (r.mainSource === "hospital" ? ` (${t.own})` : ""),
         STATUS_LABELS[r.provinceStatus],
         r.hospitalStatus ? STATUS_LABELS[r.hospitalStatus] : "",
       ]),
-      // Extra hospital KPIs (not PHS-KPI, not in the cards), always listed.
-      ...extraRows.map((r) => [
-        `รพ.${r.no}`,
-        `${r.title} (${r.subtitle}) — ตัวชี้วัดเพิ่มเติมของ รพ. ไม่อยู่ใน PHS-KPI`,
-        "",
-        "",
-        r.criteria,
-        r.error ? null : r.a,
-        r.error ? null : r.b,
-        r.rate,
-        "เขตรับผิดชอบ รพ.",
-        "",
-        null,
-        null,
-        null,
-        `${STATUS_LABELS[r.status]} (ผล รพ.)`,
-        "",
-        STATUS_LABELS[r.status],
-      ]),
+      // Extra KPIs (not PHS-KPI, not in the cards), always listed.
+      ...extraExcel,
     ],
-    notes: [
-      "ผล รพ. คำนวณจาก HOSxP ของโรงพยาบาล (สะสมตั้งแต่ 1 ต.ค. ถึงวันที่ข้อมูล) ผลอำเภอเป็นค่าที่จังหวัดรายงาน (อ้างอิง)",
-      "เขต = ประชากรเขตรับผิดชอบ รพ. (ต.บางระกำ) ไม่ใช่ทั้งอำเภอ",
-      "ค่าสรุปเท่านั้น ไม่มีข้อมูลรายบุคคล",
-    ],
+    notes: [...t.excelNotes],
   };
 
   const openRow = openId ? (rows.find((r) => r.id === openId) ?? null) : null;
@@ -159,8 +160,17 @@ export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle, village
         <ExcelDownloadButton data={excel} />
       </div>
       <p className={`mt-1 text-xs ${mutedClass}`}>
-        สถานะและการ์ดสรุปนับตามที่จังหวัดรายงาน (ให้ตรงกับเว็บจังหวัด) ตัวที่จังหวัดยังไม่รายงานใช้ผล รพ. ส่วน <strong>รพ.:</strong> ใต้สถานะคือผล รพ. เทียบเกณฑ์เดียวกัน
-        ป้าย <strong>รพ.</strong> = ผู้รับบริการของโรงพยาบาล, <strong>เขต</strong> = ต.บางระกำ เท่านั้น
+        {view === "hospital" ? (
+          <>
+            สถานะและการ์ดสรุปนับตามที่จังหวัดรายงาน (ให้ตรงกับเว็บจังหวัด) ตัวที่จังหวัดยังไม่รายงานใช้ผล รพ. ส่วน <strong>รพ.:</strong> ใต้สถานะคือผล รพ. เทียบเกณฑ์เดียวกัน
+            ป้าย <strong>รพ.</strong> = ผู้รับบริการของโรงพยาบาล, <strong>เขต</strong> = ต.บางระกำ เท่านั้น
+          </>
+        ) : (
+          <>
+            สถานะและการ์ดสรุปนับตามที่จังหวัดรายงาน (ให้ตรงกับเว็บจังหวัด) ตัวที่จังหวัดยังไม่รายงานใช้ผล HDC ส่วน <strong>HDC:</strong> ใต้สถานะคือผล HDC เทียบเกณฑ์เดียวกัน
+            ผล HDC คำนวณจากฐาน HDC ของอำเภอทั้ง 11 ตำบล (ไม่ใช้ HOSxP) · กด <strong>รายละเอียด</strong> เพื่อดูนิยามและรายตำบล / รายหมู่
+          </>
+        )}
       </p>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -218,7 +228,7 @@ export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle, village
             className={selectClass}
           >
             <option value="all">แหล่งข้อมูลทั้งหมด</option>
-            <option value="hospital">มีผล รพ. (HOSxP)</option>
+            <option value="hospital">{t.ownFilter}</option>
             <option value="province">ผลจังหวัดเท่านั้น</option>
           </select>
         </label>
@@ -232,8 +242,8 @@ export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle, village
               <th scope="col" className={thClass}>ตัวชี้วัด</th>
               <th scope="col" className={thClass}>กลุ่มงาน</th>
               <th scope="col" className={thClass}>เกณฑ์</th>
-              <th scope="col" className={thRightClass}>ผล รพ. (เรียลไทม์)</th>
-              <th scope="col" className={thRightClass}>ผลอำเภอ (จังหวัด, อ้างอิง)</th>
+              <th scope="col" className={thRightClass}>{t.ownColumn}</th>
+              <th scope="col" className={thRightClass}>{t.provinceColumn}</th>
               <th scope="col" className={thClass}>สถานะ</th>
               <th scope="col" className={thClass}>
                 <span className="sr-only">รายละเอียด</span>
@@ -261,7 +271,7 @@ export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle, village
                 </td>
                 <td className={tdRightClass}>
                   {r.hospital === null ? (
-                    <span className={mutedClass}>-</span>
+                    <span className={mutedClass}>{ownNotes[r.id] ?? "-"}</span>
                   ) : r.hospital.error ? (
                     <span className="text-red-700 dark:text-red-400">{r.hospital.error}</span>
                   ) : (
@@ -305,10 +315,10 @@ export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle, village
                     {STATUS_LABELS[r.mainStatus]}
                   </span>
                   {r.mainSource === "hospital" ? (
-                    <span className={subClass}>ตามผล รพ. (จังหวัดยังไม่รายงาน)</span>
+                    <span className={subClass}>{t.pendingByOwn}</span>
                   ) : r.hospitalStatus && (
                     <span className={subClass}>
-                      รพ.:{" "}
+                      {t.ownTag}:{" "}
                       <span className={`${chipClass} ${STATUS_CHIP[r.hospitalStatus]}`}>
                         {STATUS_LABELS[r.hospitalStatus]}
                       </span>
@@ -341,10 +351,12 @@ export function PhsTable({ rows, months, fiscalYear, dataAsOf, subtitle, village
 
       {openRow && (
         <PhsDetailDialog
+          view={view}
           row={openRow}
           months={months}
           dataAsOf={dataAsOf}
           village={villageLinks[openRow.id] ?? null}
+          extra={renderDetail?.(openRow)}
           onClose={() => setOpenId(null)}
         />
       )}

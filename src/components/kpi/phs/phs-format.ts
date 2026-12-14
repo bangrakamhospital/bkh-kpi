@@ -1,14 +1,18 @@
 /**
  * Display helpers of the PHS-KPI page. Pure, client and server safe.
  */
-import { rateUnit } from "@/lib/kpi/phs/rate";
+import { rateUnit, STATUS_LABELS } from "@/lib/kpi/phs/rate";
 import type {
   PhsComparability,
   PhsFormula,
+  PhsGroup,
   PhsPopulation,
   PhsStatus,
   PhsStatusSource,
+  PhsView,
 } from "@/lib/kpi/phs/types";
+import type { ExcelCell } from "../overview/ExcelDownloadButton";
+import type { PhsExtraRow } from "./screening-links";
 
 const rateFormat = new Intl.NumberFormat("th-TH", {
   minimumFractionDigits: 2,
@@ -70,11 +74,13 @@ export const COMPARABILITY_CHIP: Record<PhsComparability, string> = {
 export const POPULATION_LABELS: Record<PhsPopulation, string> = {
   hospital: "รพ.",
   catchment: "เขต",
+  district: "อำเภอ",
 };
 
 export const POPULATION_TITLES: Record<PhsPopulation, string> = {
   hospital: "ผู้รับบริการของโรงพยาบาล (อำเภอมีโรงพยาบาลเดียว)",
   catchment: "ประชากรเขตรับผิดชอบ รพ. (ต.บางระกำ) ไม่ใช่ทั้งอำเภอ",
+  district: "ประชากรทั้งอำเภอบางระกำ (11 ตำบล) จาก HDC ทุกหน่วยบริการในอำเภอ",
 };
 
 export const GROUP_LABELS = {
@@ -82,3 +88,141 @@ export const GROUP_LABELS = {
   B: "B ได้บางส่วน/ต้องอนุมาน",
   C: "C ไม่ใช่ข้อมูล HIS",
 } as const;
+
+/**
+ * Wording of one PHS-KPI page (PhsView). "own" = the result the page
+ * computes itself: ผล รพ. (HOSxP) on /hospital, ผล HDC on /district.
+ * The hospital preset must keep the /hospital texts unchanged.
+ */
+export interface PhsViewText {
+  /** Own result, e.g. "ผล รพ." (also used as "ตาม{own}"). */
+  own: string;
+  /** Short tag of the own result in status / monthly rows ("รพ."). */
+  ownTag: string;
+  /** Sub line of the first summary card. */
+  ownCount: (n: number) => string;
+  /** Table column of the own result. */
+  ownColumn: string;
+  /** Popup heading of the own result. */
+  ownDetail: (dataAsOf: string) => string;
+  /** Popup text when there is no own result. */
+  ownMissing: string;
+  /** Status sub line when the province has not reported. */
+  pendingByOwn: string;
+  /** Source filter option "has an own result". */
+  ownFilter: string;
+  /** Popup heading of the definition. */
+  definitionTitle: string;
+  groupLabels: Record<PhsGroup, string>;
+  /** Monthly table: what the own row holds. */
+  monthlyOwnNote: (showB: boolean) => string;
+  provinceColumn: string;
+  provinceDetail: string;
+  /** Excel header prefix of the provincial figures. */
+  provinceExcel: string;
+  excelFile: string;
+  excelTitle: (fiscalYear: number) => string;
+  /** Excel header of the population column. */
+  populationExcel: string;
+  excelNotes: readonly string[];
+  /** Extra (non PHS-KPI) table and its Excel rows. */
+  extraTitle: string;
+  extraNote: string;
+  extraIdPrefix: string;
+  extraExcelName: string;
+  extraPopulation: string;
+  extraActionHeader: string;
+}
+
+export const PHS_VIEW_TEXT: Record<PhsView, PhsViewText> = {
+  hospital: {
+    own: "ผล รพ.",
+    ownTag: "รพ.",
+    ownCount: (n) => `มีผล รพ. จาก HOSxP ${n} ตัว`,
+    ownColumn: "ผล รพ. (เรียลไทม์)",
+    ownDetail: (d) => `ผล รพ. (HOSxP, ข้อมูล ณ ${d})`,
+    ownMissing: "ยังไม่มีผล รพ. ในระยะนี้",
+    pendingByOwn: "ตามผล รพ. (จังหวัดยังไม่รายงาน)",
+    ownFilter: "มีผล รพ. (HOSxP)",
+    definitionTitle: "นิยามผล รพ.",
+    groupLabels: GROUP_LABELS,
+    monthlyOwnNote: (showB) =>
+      `รพ. = จำนวน A ตามเดือนที่เกิดเหตุการณ์ (ไม่สะสม)${showB ? " และ B ตามเดือน" : ""}`,
+    provinceColumn: "ผลอำเภอ (จังหวัด, อ้างอิง)",
+    provinceDetail: "ผลอำเภอบางระกำ (จังหวัดรายงาน, อ้างอิง)",
+    provinceExcel: "ผลอำเภอ (จังหวัด)",
+    excelFile: "ตัวชี้วัดจังหวัด-PHS-KPI",
+    excelTitle: (fy) => `ตัวชี้วัดจังหวัดพิษณุโลก (PHS-KPI) ปีงบประมาณ ${fy} — โรงพยาบาลบางระกำ`,
+    populationExcel: "ประชากร รพ.",
+    excelNotes: [
+      "ผล รพ. คำนวณจาก HOSxP ของโรงพยาบาล (สะสมตั้งแต่ 1 ต.ค. ถึงวันที่ข้อมูล) ผลอำเภอเป็นค่าที่จังหวัดรายงาน (อ้างอิง)",
+      "เขต = ประชากรเขตรับผิดชอบ รพ. (ต.บางระกำ) ไม่ใช่ทั้งอำเภอ",
+      "ค่าสรุปเท่านั้น ไม่มีข้อมูลรายบุคคล",
+    ],
+    extraTitle: "ตัวชี้วัดเพิ่มเติมของโรงพยาบาล (ไม่อยู่ใน PHS-KPI)",
+    extraNote:
+      "ผลคัดกรองจาก HOSxP แบบเรียลไทม์ ประชากรเขตรับผิดชอบ รพ. ไม่นับรวมในการ์ดสรุปและ Excellence ของ PHS-KPI ด้านบน · ปุ่มแว่นขยายเปิดข้อมูลรายหมู่บ้าน",
+    extraIdPrefix: "รพ.",
+    extraExcelName: "ตัวชี้วัดเพิ่มเติมของ รพ. ไม่อยู่ใน PHS-KPI",
+    extraPopulation: "เขตรับผิดชอบ รพ.",
+    extraActionHeader: "รายหมู่บ้าน",
+  },
+  district: {
+    own: "ผล HDC",
+    ownTag: "HDC",
+    ownCount: (n) => `มีผลทั้งอำเภอจาก HDC ${n} ตัว`,
+    ownColumn: "ผล HDC (ทั้งอำเภอ)",
+    ownDetail: (d) => `ผล HDC ทั้งอำเภอ (ข้อมูล ณ ${d})`,
+    ownMissing: "ยังไม่ได้คำนวณจาก HDC ในหน้านี้",
+    pendingByOwn: "ตามผล HDC (จังหวัดยังไม่รายงาน)",
+    ownFilter: "มีผล HDC",
+    definitionTitle: "นิยามผล HDC",
+    groupLabels: {
+      A: "A คำนวณจาก HDC ของอำเภอ",
+      B: "B HDC มีข้อมูลแต่นิยามต่าง ไม่นำมาเทียบ",
+      C: "C ใช้ผลที่จังหวัดรายงาน",
+    },
+    monthlyOwnNote: () => "HDC = ยอดสะสมทั้งปีงบ ไม่มีรายเดือน (แสดง B, รวม A และอัตรา)",
+    provinceColumn: "ผลจังหวัด (อ้างอิง)",
+    provinceDetail: "ผลอำเภอบางระกำที่จังหวัดรายงาน (อ้างอิง)",
+    provinceExcel: "ผลจังหวัด",
+    excelFile: "ตัวชี้วัดอำเภอ-PHS-KPI",
+    excelTitle: (fy) => `ตัวชี้วัดจังหวัดพิษณุโลก (PHS-KPI) ปีงบประมาณ ${fy} — อำเภอบางระกำ`,
+    populationExcel: "ประชากร",
+    excelNotes: [
+      "ผล HDC คำนวณจากฐาน HDC (43 แฟ้ม) ของอำเภอ ทุกหน่วยบริการ 11 ตำบล (ข้อมูลล่าช้าตามการส่งของแต่ละหน่วย) ผลจังหวัดเป็นค่าที่อำเภอรายงานในระบบของจังหวัด (อ้างอิง)",
+      "หน้านี้ไม่ใช้ข้อมูล HOSxP ตัวเลขจึงอาจต่างจากแท็บตัวชี้วัดในโรงพยาบาล",
+      "ค่าสรุปเท่านั้น ไม่มีข้อมูลรายบุคคล",
+    ],
+    extraTitle: "ตัวชี้วัดเพิ่มเติมของอำเภอ (ไม่อยู่ใน PHS-KPI)",
+    extraNote:
+      "ผลจาก HDC ทั้งอำเภอ ไม่นับรวมในการ์ดสรุปและ Excellence ของ PHS-KPI ด้านบน · ปุ่มรายละเอียดเปิดข้อมูลรายตำบล / รายหมู่",
+    extraIdPrefix: "อ.",
+    extraExcelName: "ตัวชี้วัดเพิ่มเติมของอำเภอ ไม่อยู่ใน PHS-KPI",
+    extraPopulation: "ทั้งอำเภอ (HDC)",
+    extraActionHeader: "รายละเอียด",
+  },
+};
+
+/** Excel rows of the extra (non PHS-KPI) table, same columns as the PHS table export. */
+export function extraRowsExcel(rows: readonly PhsExtraRow[], view: PhsView): ExcelCell[][] {
+  const t = PHS_VIEW_TEXT[view];
+  return rows.map((r) => [
+    `${t.extraIdPrefix}${r.no}`,
+    `${r.title} (${r.subtitle}) — ${t.extraExcelName}`,
+    "",
+    "",
+    r.criteria,
+    r.error ? null : r.a,
+    r.error ? null : r.b,
+    r.rate,
+    t.extraPopulation,
+    "",
+    null,
+    null,
+    null,
+    `${STATUS_LABELS[r.status]} (${t.own})`,
+    "",
+    STATUS_LABELS[r.status],
+  ]);
+}

@@ -1,4 +1,6 @@
+import type { ReactNode } from "react";
 import { STATUS_LABELS } from "@/lib/kpi/phs/rate";
+import type { PhsView } from "@/lib/kpi/phs/types";
 import { VillageDetailButton } from "../VillageDetailButton";
 import {
   chipClass,
@@ -12,29 +14,37 @@ import {
   thRightClass,
   trClass,
 } from "../overview/table-styles";
-import { formatCount, STATUS_CHIP } from "./phs-format";
+import { formatCount, PHS_VIEW_TEXT, STATUS_CHIP } from "./phs-format";
 import type { PhsExtraRow } from "./screening-links";
 
 const rateFormat = new Intl.NumberFormat("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /**
- * Hospital KPIs that are not PHS-KPIs (screening DM / HT / CX / BR), same
- * columns as the PHS table. Not counted in the PHS-KPI cards. The village
- * dialog loads its data only when opened.
+ * KPIs that are not PHS-KPIs, same columns as the PHS table, not counted
+ * in the PHS-KPI cards: the hospital's screening DM / HT / CX / BR (village
+ * dialog) or the district's extra HDC indicators (`actions` = detail
+ * button per row code). Dialog data is loaded only when opened.
  */
-export function PhsExtraTable({ rows }: { rows: PhsExtraRow[] }) {
+export function PhsExtraTable({
+  rows,
+  view = "hospital",
+  actions,
+}: {
+  rows: PhsExtraRow[];
+  view?: PhsView;
+  /** Row code -> content of the last column (replaces the village button). */
+  actions?: Record<string, ReactNode>;
+}) {
+  const t = PHS_VIEW_TEXT[view];
   return (
     <section
       aria-labelledby="phs-extra-table"
       className="rounded-xl border border-zinc-200 bg-surface p-4 shadow-sm dark:border-zinc-800"
     >
       <h2 id="phs-extra-table" className="text-base font-semibold">
-        ตัวชี้วัดเพิ่มเติมของโรงพยาบาล (ไม่อยู่ใน PHS-KPI)
+        {t.extraTitle}
       </h2>
-      <p className={`mt-1 text-xs ${mutedClass}`}>
-        ผลคัดกรองจาก HOSxP แบบเรียลไทม์ ประชากรเขตรับผิดชอบ รพ. ไม่นับรวมในการ์ดสรุปและ Excellence ของ PHS-KPI ด้านบน
-        · ปุ่มแว่นขยายเปิดข้อมูลรายหมู่บ้าน
-      </p>
+      <p className={`mt-1 text-xs ${mutedClass}`}>{t.extraNote}</p>
       <div className="mt-3 overflow-x-auto">
         <table className={`${tableClass} min-w-[48rem]`}>
           <thead className={theadClass}>
@@ -42,16 +52,17 @@ export function PhsExtraTable({ rows }: { rows: PhsExtraRow[] }) {
               <th scope="col" className={thClass}>ข้อ</th>
               <th scope="col" className={thClass}>ตัวชี้วัด</th>
               <th scope="col" className={thClass}>เกณฑ์</th>
-              <th scope="col" className={thRightClass}>ผล รพ. (เรียลไทม์)</th>
+              <th scope="col" className={thRightClass}>{t.ownColumn}</th>
               <th scope="col" className={thClass}>สถานะ</th>
-              <th scope="col" className={thClass}>รายหมู่บ้าน</th>
+              <th scope="col" className={thClass}>{t.extraActionHeader}</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.code} className={`${trClass} align-top`}>
                 <td className={`${tdClass} whitespace-nowrap font-semibold text-brand-700 dark:text-brand-300`}>
-                  รพ.{r.no}
+                  {t.extraIdPrefix}
+                  {r.no}
                 </td>
                 <td className={`${tdClass} max-w-[24rem]`}>
                   {r.title}
@@ -76,10 +87,12 @@ export function PhsExtraTable({ rows }: { rows: PhsExtraRow[] }) {
                 </td>
                 <td className={tdClass}>
                   <span className={`${chipClass} ${STATUS_CHIP[r.status]}`}>{STATUS_LABELS[r.status]}</span>
-                  <span className={subClass}>ตามผล รพ.</span>
+                  <span className={subClass}>ตาม{t.own}</span>
                 </td>
                 <td className={tdClass}>
-                  {r.village ? (
+                  {actions ? (
+                    (actions[r.code] ?? <span className={mutedClass}>-</span>)
+                  ) : r.village ? (
                     <VillageDetailButton {...r.village} />
                   ) : (
                     <span className={mutedClass}>-</span>
