@@ -45,6 +45,17 @@ export async function loadProvince(fiscalYear: number): Promise<ProvinceData> {
   return data;
 }
 
+export interface BuildRowsOptions {
+  /**
+   * "province" (/hospital): main status = the province's when reported,
+   * else the own result's. "own" (/district): main status = the own result
+   * only (pending without one); the province is a reference figure.
+   */
+  mainBy?: "province" | "own";
+  /** Only these KPI ids (default: every district-level KPI). */
+  only?: ReadonlySet<string>;
+}
+
 /**
  * Rows of the district-level KPIs. `hospital` = the page's own results
  * (HOSxP on /hospital, HDC on /district) and `feasibility` its registry.
@@ -54,9 +65,10 @@ export function buildRows(
   province: ProvinceData,
   hospital: Pick<HospitalResults, "results"> | null,
   feasibility: (id: string) => PhsFeasibility = feasibilityOf,
+  { mainBy = "province", only }: BuildRowsOptions = {},
 ): PhsRow[] {
   return kpis
-    .filter((k) => k.areaLevel === DISTRICT_LEVEL)
+    .filter((k) => k.areaLevel === DISTRICT_LEVEL && (!only || only.has(k.id)))
     .slice()
     .sort((x, y) => compareKpiId(x.id, y.id))
     .map((k): PhsRow => {
@@ -71,7 +83,11 @@ export function buildRows(
         ? evaluateStatus(k.condition, k.target, h.rate)
         : null;
       const mainSource: PhsRow["mainSource"] =
-        provinceStatus !== "pending" ? "province" : hospitalStatus ? "hospital" : "none";
+        mainBy === "province" && provinceStatus !== "pending"
+          ? "province"
+          : hospitalStatus
+            ? "hospital"
+            : "none";
       const mainStatus: PhsRow["mainStatus"] =
         mainSource === "province" ? provinceStatus : (hospitalStatus ?? "pending");
       let status: PhsRow["status"] = "pending";
@@ -79,7 +95,7 @@ export function buildRows(
       if (hospitalUsable) {
         status = hospitalStatus ?? "pending";
         statusSource = "hospital";
-      } else if (p) {
+      } else if (p && mainBy === "province") {
         status = provinceStatus;
         statusSource = "province";
       }
@@ -97,6 +113,7 @@ export function buildRows(
         comparability: h ? f.comparability : "none",
         population: h ? f.population : null,
         definition: f.definition,
+        caveat: h ? (f.caveat ?? null) : null,
         hospital: h,
         province: p,
         status,

@@ -64,6 +64,9 @@ export function PhsSummaryCards({
   const byHospital = rows.filter((r) => r.hospitalStatus !== null).length;
   const filled = rows.filter((r) => r.mainSource === "hospital").length;
   const basis = filled > 0 ? `ตามจังหวัด (ยังไม่รายงานใช้${own.own} ${filled} ตัว)` : "ตามจังหวัด";
+  // /district: the main status IS the HDC result (the province is a reference figure only).
+  const sub = (n: string | number) =>
+    view === "district" ? "ตามผล HDC ทั้งอำเภอ" : `${basis} · ตาม${own.own} ${n}`;
   return (
     <section aria-label="สรุปผลตัวชี้วัด" className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
       <Card
@@ -76,28 +79,28 @@ export function PhsSummaryCards({
       <Card
         title="ผ่านเกณฑ์"
         value={String(t.pass)}
-        sub={`${basis} · ตาม${own.own} ${h.pass}`}
+        sub={sub(h.pass)}
         Icon={CheckCircle2}
         tone="bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
       />
       <Card
         title="ไม่ผ่านเกณฑ์"
         value={String(t.fail)}
-        sub={`${basis} · ตาม${own.own} ${h.fail}`}
+        sub={sub(h.fail)}
         Icon={XCircle}
         tone="bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300"
       />
       <Card
         title="รอประเมิน"
         value={String(t.pending)}
-        sub={`${basis} · ตาม${own.own} ${h.pending}`}
+        sub={sub(h.pending)}
         Icon={Clock3}
         tone="bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300"
       />
       <Card
         title="ร้อยละความสำเร็จ"
         value={`${successPct(t)}%`}
-        sub={`${basis} · ตาม${own.own} ${successPct(h)}%`}
+        sub={sub(`${successPct(h)}%`)}
         Icon={Percent}
         tone="bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300"
       />

@@ -98,6 +98,8 @@ export interface PhsFeasibility {
   suppressMonthly?: boolean;
   /** Hospital definition shown in the popup (or why there is none). */
   definition: string;
+  /** Short caveat shown next to the comparability label (/district only). */
+  caveat?: string;
 }
 
 const NOT_HIS = "ไม่ใช่ข้อมูลใน HIS (ประเมิน/เอกสาร/ระบบอื่น) แสดงผลที่จังหวัดรายงาน";
