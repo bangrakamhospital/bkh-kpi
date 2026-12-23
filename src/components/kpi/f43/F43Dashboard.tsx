@@ -26,7 +26,7 @@ import { F43Sidebar } from "./F43Sidebar";
 import { F43RecordsButton } from "./F43RecordsDialog";
 import { F43UnitSelect } from "./F43UnitSelect";
 import { F43StaffTable, F43UnitTable, STAFF_NOTE } from "./F43UnitTable";
-import { f43Href, FILE_STATUS } from "./f43-ui";
+import { f43Href, F43ViewHint, FILE_STATUS } from "./f43-ui";
 
 type Param = string | string[] | undefined;
 const one = (v: Param) => (Array.isArray(v) ? v[0] : v);
@@ -116,13 +116,15 @@ function TopProblems({
       {items.length === 0 ? (
         <p className="mt-3 text-xs">ไม่พบรายการผิดในช่วงวันที่และหน่วยบริการที่เลือก</p>
       ) : (
-        <div className="mt-3 overflow-x-auto">
+        <div className="mt-3">
+          <F43ViewHint />
+          <div className="mt-2 overflow-x-auto">
           <table className={`${tableClass} min-w-[36rem]`}>
             <thead className={theadClass}>
               <tr>
                 <th scope="col" className={thClass}>แฟ้ม</th>
                 <th scope="col" className={thClass}>รายการตรวจ</th>
-                <th scope="col" className={thRightClass}>จำนวนผิด</th>
+                <th scope="col" className={thRightClass}>จำนวนผิด (กดดู HN)</th>
                 <th scope="col" className={thClass}>ระดับ</th>
               </tr>
             </thead>
@@ -166,6 +168,7 @@ function TopProblems({
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
     </ClinicPanel>

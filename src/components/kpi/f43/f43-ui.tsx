@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ListChecks } from "lucide-react";
 import type { F43FileStatus } from "@/lib/kpi/f43-types";
 import { chipClass } from "../overview/table-styles";
 
@@ -31,4 +32,14 @@ export function f43Href(p: { from: string; to: string; u?: string; file?: string
   if (p.u !== undefined && p.u !== "*") qs.set("u", p.u);
   if (p.file) qs.set("file", p.file);
   return `/f43?${qs.toString()}`;
+}
+
+/** One-line hint above a check table: the red/amber count buttons open the HN list. */
+export function F43ViewHint() {
+  return (
+    <p className="flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-400">
+      <ListChecks aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+      กดปุ่ม ดู HN ที่ตัวเลขจำนวนผิด เพื่อดูรายการที่ต้องแก้ใน HOSxP
+    </p>
+  );
 }
