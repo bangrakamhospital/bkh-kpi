@@ -23,6 +23,7 @@ import {
 import { CheckInfo, F43FileDetail } from "./F43FileDetail";
 import { F43RangePicker } from "./F43RangePicker";
 import { F43Sidebar } from "./F43Sidebar";
+import { F43RecordsButton } from "./F43RecordsDialog";
 import { F43UnitSelect } from "./F43UnitSelect";
 import { F43StaffTable, F43UnitTable, STAFF_NOTE } from "./F43UnitTable";
 import { f43Href, FILE_STATUS } from "./f43-ui";
@@ -81,6 +82,7 @@ function TopProblems({
   hrefFor: (file: string) => string;
   rangeText: string;
 }) {
+  const fileTitle = (f: F43FileResult) => `${f.group === "fdh" ? "FDH OP · " : ""}${f.label} — ${f.name}`;
   const allFailed: { f: F43FileResult; c: F43CheckResult }[] = data.files
     .flatMap((f) => f.checks.filter((c) => c.failed > 0).map((c) => ({ f, c })))
     .sort(
@@ -110,7 +112,7 @@ function TopProblems({
     notes: ["ส่งออกทุกรายการที่ผิด (หน้าเว็บแสดง " + TOP_N + " รายการแรก)"],
   };
   return (
-    <ClinicPanel title="สิ่งที่ต้องแก้มากที่สุด" excel={allFailed.length > 0 ? excel : undefined} note={`${TOP_N} รายการแรก เรียงผิดร้ายแรงก่อน แล้วตามจำนวน · กดชื่อแฟ้มเพื่อดูรายละเอียด`}>
+    <ClinicPanel title="สิ่งที่ต้องแก้มากที่สุด" excel={allFailed.length > 0 ? excel : undefined} note={`${TOP_N} รายการแรก เรียงผิดร้ายแรงก่อน แล้วตามจำนวน · กดชื่อแฟ้มเพื่อดูรายละเอียด · กดจำนวนผิดเพื่อดูรายการ HN ที่ต้องแก้`}>
       {items.length === 0 ? (
         <p className="mt-3 text-xs">ไม่พบรายการผิดในช่วงวันที่และหน่วยบริการที่เลือก</p>
       ) : (
@@ -141,12 +143,23 @@ function TopProblems({
                       <CheckInfo c={c} groupLabel={f.group === "fdh" ? "FDH" : "HDC"} />
                     </span>
                   </td>
-                  <td
-                    className={`${tdRightClass} font-semibold ${
-                      c.severity === "error" ? "text-red-700 dark:text-red-300" : "text-amber-700 dark:text-amber-300"
-                    }`}
-                  >
-                    {formatNumber(c.failed)}
+                  <td className={tdRightClass}>
+                    <F43RecordsButton
+                      failed={c.failed}
+                      severity={c.severity}
+                      target={{
+                        from: data.range.from,
+                        to: data.range.to,
+                        unit: data.unit,
+                        file: f.code,
+                        check: c.id,
+                        checkLabel: c.label,
+                        fileTitle: fileTitle(f),
+                        rangeText,
+                        unitName: data.unitName,
+                      }}
+                    />{" "}
+                    <span className={mutedClass}>{f.unitLabel ?? "รายการ"}</span>
                   </td>
                   <td className={`${tdClass} ${mutedClass}`}>{c.severity === "error" ? "ร้ายแรง" : "เตือน"}</td>
                 </tr>
@@ -171,7 +184,9 @@ function Notes({ data }: { data: F43Report }) {
         <li>
           ตรวจจากฐาน HOSxP ของโรงพยาบาลก่อนส่งออก ไม่ใช่ผลตอบกลับจาก HDC/FDH · <span className="font-semibold">ผิดร้ายแรง</span> = ฟิลด์บังคับว่าง รหัสไม่อยู่ในตารางมาตรฐาน หรือขาดความสัมพันธ์ข้ามแฟ้ม · <span className="font-semibold">เตือน</span> = ความสมเหตุสมผลและฟิลด์ที่ใช้คิดตัวชี้วัด · <span className="font-semibold">พร้อมส่ง</span> = ไม่มีรายการผิดร้ายแรงในช่วงวันที่และหน่วยบริการที่เลือก
         </li>
-        <li>แสดงเฉพาะจำนวน ไม่แสดงชื่อ/HN/เลขบัตรผู้ป่วย ให้ค้นรายผู้ป่วยในหน้าจอ HOSxP ตามคำแนะนำในไอคอน (i)</li>
+        <li>
+          กดตัวเลข <span className="font-semibold">จำนวนผิด</span> เพื่อดูรายการที่ต้องแก้ (HN วันที่ VN/AN หน่วยบริการ และค่าที่ผิด — ไม่แสดงชื่อและเลขบัตรประชาชน) พร้อมส่งออก Excel แล้วแก้ใน HOSxP ตามวิธีแก้ในไอคอน (i) และส่งออก 43 แฟ้มใหม่ · การเปิดดูรายการถูกบันทึกในบันทึกการใช้งาน
+        </li>
         <li>
           รพ.สต. ในอำเภอใช้ฐาน HOSxP PCU ของตนเอง (ไม่อยู่ในฐานนี้) จึงไม่อยู่ในรายการหน่วยบริการ · PCU ในรายการคือจุดบริการ PCU ของโรงพยาบาล
         </li>
@@ -296,7 +311,14 @@ export async function F43Dashboard({
         <div className="min-w-0 space-y-4">
           {selected ? (
             <>
-              <F43FileDetail f={selected} rangeText={rangeText} unitName={report.unitName} />
+              <F43FileDetail
+                f={selected}
+                rangeText={rangeText}
+                unitName={report.unitName}
+                from={range.from}
+                to={range.to}
+                unit={report.unit}
+              />
               <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
                 <F43UnitTable
                   title="แฟ้มนี้ รายหน่วยบริการ"

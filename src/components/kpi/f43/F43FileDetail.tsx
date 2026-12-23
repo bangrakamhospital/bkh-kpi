@@ -15,6 +15,7 @@ import {
   trClass,
 } from "../overview/table-styles";
 import { F43Chip, type F43Tone, FILE_STATUS } from "./f43-ui";
+import { F43RecordsButton } from "./F43RecordsDialog";
 
 function checkTone(c: F43CheckResult): F43Tone {
   if (c.failed === 0) return "pass";
@@ -56,7 +57,22 @@ export function CheckInfo({ c, groupLabel }: { c: F43CheckResult; groupLabel: st
 }
 
 /** Checks of one file (most failed first) with pass % and status. */
-export function F43FileDetail({ f, rangeText, unitName }: { f: F43FileResult; rangeText: string; unitName: string }) {
+export function F43FileDetail({
+  f,
+  rangeText,
+  unitName,
+  from,
+  to,
+  unit,
+}: {
+  f: F43FileResult;
+  rangeText: string;
+  unitName: string;
+  from: string;
+  to: string;
+  /** Selected unit code ("*" = all). */
+  unit: string;
+}) {
   const st = FILE_STATUS[f.status];
   const groupLabel = f.group === "fdh" ? "FDH" : "HDC";
   const hasData = f.total !== null && f.total > 0;
@@ -124,7 +140,10 @@ export function F43FileDetail({ f, rangeText, unitName }: { f: F43FileResult; ra
             <thead className={theadClass}>
               <tr>
                 <th scope="col" className={thClass}>รายการตรวจ</th>
-                <th scope="col" className={thRightClass}>จำนวนผิด</th>
+                <th scope="col" className={thRightClass}>
+                  จำนวนผิด ({f.unitLabel ?? "รายการ"})
+                  <span className="block text-xs font-normal">กดตัวเลขเพื่อดูรายการ</span>
+                </th>
                 <th scope="col" className={thRightClass}>% ผ่าน</th>
                 <th scope="col" className={thClass}>ระดับ</th>
                 <th scope="col" className={thClass}>สถานะ</th>
@@ -151,7 +170,21 @@ export function F43FileDetail({ f, rangeText, unitName }: { f: F43FileResult; ra
                             : ""
                       }`}
                     >
-                      {formatNumber(c.failed)}
+                      <F43RecordsButton
+                        failed={c.failed}
+                        severity={c.severity}
+                        target={{
+                          from,
+                          to,
+                          unit,
+                          file: f.code,
+                          check: c.id,
+                          checkLabel: c.label,
+                          fileTitle: title,
+                          rangeText,
+                          unitName,
+                        }}
+                      />
                     </td>
                     <td className={tdRightClass}>{passPercent(f.total, c.failed)}</td>
                     <td className={`${tdClass} ${mutedClass}`}>{c.severity === "error" ? "ร้ายแรง" : "เตือน"}</td>
