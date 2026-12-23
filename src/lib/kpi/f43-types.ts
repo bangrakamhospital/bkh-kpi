@@ -2,8 +2,10 @@
  * Types of "ตรวจ 43 แฟ้ม" (/f43): completeness / validity checks of the
  * HOSxP data before the HDC 43/52-file and FDH OP exports. Pure module
  * (no server-only), shared by the loader (./f43.ts) and the UI.
- * Aggregates only: counts per check, service unit and recorder (staff
- * name). No patient-level data (name, HN, CID) ever reaches this type.
+ * F43Report is aggregates only: counts per check, service unit and
+ * recorder (staff name); no patient-level data (name, HN, CID) ever
+ * reaches it. The only exception is F43RecordList (HN, no name / CID),
+ * served by the login-only, uncached /api/kpi/f43/* route handlers.
  */
 
 /** error = the record is rejected / flagged by HDC or FDH; warn = should be fixed. */
@@ -110,4 +112,46 @@ export interface F43Report {
   /** Overview: HDC files; file view: that file only. */
   staffRows: F43StaffRow[];
   updatedAt: string;
+}
+
+/**
+ * Record list of one failing check (drill-down). Login only, never
+ * cached. Holds only what staff need to find and fix the record in
+ * HOSxP: HN, date, VN/AN (or provider code), unit and the offending
+ * value — never names, CID, address or phone.
+ */
+export interface F43RecordRow {
+  hn: string | null;
+  /** "YYYY-MM-DD". */
+  date: string | null;
+  /** VN / AN / provider code / record id (see columns.ref). */
+  ref: string | null;
+  unit: string | null;
+  item: string | null;
+  value: string | null;
+}
+
+/** Column headers of the list (null / false = column not shown). */
+export interface F43RecordColumns {
+  hn: boolean;
+  date: string | null;
+  ref: string | null;
+  unit: boolean;
+  item: string | null;
+  value: string | null;
+}
+
+export interface F43RecordList {
+  range: F43Range;
+  unit: string;
+  unitName: string;
+  file: { code: string; label: string; name: string; group: F43Group };
+  check: { id: string; label: string; severity: F43Severity; what: string; fix: string };
+  columns: F43RecordColumns;
+  /** Records failing the check (same condition as the count). */
+  total: number;
+  /** Rows returned (at most `limit`). */
+  rows: F43RecordRow[];
+  limit: number;
+  truncated: boolean;
 }

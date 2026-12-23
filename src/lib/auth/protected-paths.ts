@@ -9,7 +9,7 @@ import { safeNextPath } from "./redirect";
  *  - src/proxy.ts            307 -> /login?callbackUrl=... before render
  *                            (its `config.matcher` must list the same paths)
  *  - <RequireLogin>          server gate around the page data (defense in depth)
- *  - route handlers          requireSession() in /api/kpi/screening/*
+ *  - route handlers          requireSession() in /api/kpi/screening/*, /api/kpi/f43/*
  */
 export const LOGIN_REQUIRED_PAGES = [
   "/hospital",

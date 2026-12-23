@@ -59,3 +59,7 @@ export function parseF43Range(
   }
   return { range: { from, to, days } };
 }
+
+/** Record list (drill-down): rows shown in the dialog / written to Excel. */
+export const F43_LIST_LIMIT = 500;
+export const F43_EXPORT_LIMIT = 5000;

@@ -16,7 +16,7 @@ import { isAuthConfigured } from "@/lib/auth/settings";
  * redirects: fail closed).
  *
  * Not the only check: <RequireLogin> re-checks inside the page and the
- * /api/kpi/screening/* route handlers call requireSession() themselves.
+ * /api/kpi/screening/* and /api/kpi/f43/* route handlers call requireSession() themselves.
  * /login, /auth/callback and /api/auth/* are not matched (stay public).
  */
 
