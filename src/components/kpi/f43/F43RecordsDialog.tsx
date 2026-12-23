@@ -101,8 +101,8 @@ export function F43RecordsButton({
 
   const tone =
     severity === "error"
-      ? "text-red-700 decoration-red-400 dark:text-red-300"
-      : "text-amber-700 decoration-amber-400 dark:text-amber-300";
+      ? "border-red-300 bg-red-50 text-red-700 hover:bg-red-600 hover:text-white dark:border-red-800 dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-500 dark:hover:text-white"
+      : "border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-600 hover:text-white dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-500 dark:hover:text-white";
 
   return (
     <>
@@ -112,11 +112,15 @@ export function F43RecordsButton({
           setOpen(true);
           if (!dialogRef.current?.open) dialogRef.current?.showModal();
         }}
-        title="ดูรายการที่ต้องแก้ (HN / VN)"
-        aria-label={`ดูรายการที่ผิด ${formatNumber(failed)} รายการ: ${target.checkLabel}`}
-        className={`font-semibold tabular-nums underline decoration-dotted underline-offset-2 hover:decoration-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${tone} ${className}`}
+        title={`ดูรายการ HN ที่ผิด (${formatNumber(failed)} รายการ)`}
+        aria-label={`ดูรายการ HN ที่ผิด (${formatNumber(failed)} รายการ): ${target.checkLabel}`}
+        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${tone} ${className}`}
       >
-        {formatNumber(failed)}
+        <span className="tabular-nums">{formatNumber(failed)}</span>
+        <span className="inline-flex items-center gap-1 font-medium">
+          <ListChecks aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+          ดู HN
+        </span>
       </button>
       <dialog
         ref={dialogRef}

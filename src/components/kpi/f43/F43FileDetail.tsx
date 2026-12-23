@@ -14,7 +14,7 @@ import {
   thRightClass,
   trClass,
 } from "../overview/table-styles";
-import { F43Chip, type F43Tone, FILE_STATUS } from "./f43-ui";
+import { F43Chip, F43ViewHint, type F43Tone, FILE_STATUS } from "./f43-ui";
 import { F43RecordsButton } from "./F43RecordsDialog";
 
 function checkTone(c: F43CheckResult): F43Tone {
@@ -135,14 +135,16 @@ export function F43FileDetail({
       {f.status === "empty" && <p className={`mt-3 text-xs ${mutedClass}`}>ไม่มีข้อมูลของแฟ้มนี้ในช่วงวันที่และหน่วยบริการที่เลือก</p>}
 
       {hasData && (
-        <div className="mt-3 overflow-x-auto">
+        <div className="mt-3">
+          <F43ViewHint />
+          <div className="mt-2 overflow-x-auto">
           <table className={`${tableClass} min-w-[40rem]`}>
             <thead className={theadClass}>
               <tr>
                 <th scope="col" className={thClass}>รายการตรวจ</th>
                 <th scope="col" className={thRightClass}>
                   จำนวนผิด ({f.unitLabel ?? "รายการ"})
-                  <span className="block text-xs font-normal">กดตัวเลขเพื่อดูรายการ</span>
+                  <span className="block text-xs font-normal">(กดดู HN)</span>
                 </th>
                 <th scope="col" className={thRightClass}>% ผ่าน</th>
                 <th scope="col" className={thClass}>ระดับ</th>
@@ -196,6 +198,7 @@ export function F43FileDetail({
               })}
             </tbody>
           </table>
+          </div>
         </div>
       )}
     </ClinicPanel>
