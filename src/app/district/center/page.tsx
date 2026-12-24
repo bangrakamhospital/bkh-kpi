@@ -10,6 +10,11 @@ export const metadata = {
 const linkClass =
   "inline-flex items-center rounded-full px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600";
 
+/** Append a query param to an href that may already have a query string. */
+function withParam(href: string, key: string, value: string): string {
+  return `${href}${href.includes("?") ? "&" : "?"}${key}=${value}`;
+}
+
 export default function CenterIndexPage(
   props: PageProps<"/district/center">,
 ) {
@@ -47,7 +52,7 @@ export default function CenterIndexPage(
                   เปิดปีงบปัจจุบัน
                 </Link>
                 <Link
-                  href={`${p.href}?fy=${HDC_MIN_FISCAL_YEAR}`}
+                  href={withParam(p.href, "fy", String(HDC_MIN_FISCAL_YEAR))}
                   aria-label={`เปิดข้อ ${p.no} ปีงบประมาณ ${HDC_MIN_FISCAL_YEAR}`}
                   className={`${linkClass} border border-brand-200 bg-brand-50 text-brand-800 hover:bg-brand-100 dark:border-brand-700 dark:bg-brand-900 dark:text-brand-100 dark:hover:bg-brand-800`}
                 >

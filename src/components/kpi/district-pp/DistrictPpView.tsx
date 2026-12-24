@@ -281,10 +281,10 @@ export function DistrictPpView({
     [pageItems, filtered, cellMap, extrasActive, extraOf, scopeUnits],
   );
 
-  // PP workload block (fixedView === "basic"): the SAME sums as itemRows, in
+  // PP workload block (view === "basic"): the SAME sums as itemRows, in
   // each item's own unit; per-unit rows add up to those sums (extras included).
   const workload = useMemo(() => {
-    if (fixedView !== "basic") return null;
+    if (view !== "basic") return null;
     const items: WorkloadItem[] = itemRows.map(({ item, sum }) => ({
       code: item.code,
       name: item.name,
@@ -335,7 +335,7 @@ export function DistrictPpView({
     }
     return { items, unitRowsByCode };
   }, [
-    fixedView,
+    view,
     itemRows,
     pageItems,
     filtered,

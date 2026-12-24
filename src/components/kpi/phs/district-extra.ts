@@ -21,6 +21,8 @@ const LOAD_ERROR = "ไม่สามารถดึงข้อมูลจา
 const CKD5_NOT_COMPARABLE =
   "ข้อมูลปีก่อนไม่พอ (HDC ไม่มีแฟ้มวินิจฉัยของปีงบก่อนหน้า) จึงยังไม่ประเมิน";
 
+const CX_CUMULATIVE_NOTE = "สะสม หญิง 30–60 ปี เป้า 70% — ต่างจาก PPFS ที่นับรายปี";
+
 export function buildDistrictExtraRows(extras: readonly DistrictExtraResult[]): PhsExtraRow[] {
   return extras.map((x, i): PhsExtraRow => {
     const cfg = INDICATOR_ROWS.find((r) => r.code === x.code);
@@ -60,7 +62,7 @@ export function buildDistrictExtraRows(extras: readonly DistrictExtraResult[]): 
       subtitle: r?.population ?? cfg?.subtitle ?? "",
       criteria: r ? `${targetOperatorSign(r.targetOperator)} ${r.targetPercent}%` : "-",
       periodLabel: "",
-      note: null,
+      note: x.code === "CX" ? CX_CUMULATIVE_NOTE : null,
       a: r?.district.numerator ?? 0,
       b: r?.district.denominator ?? 0,
       rate: usable ? r.district.percent : null,

@@ -60,6 +60,11 @@ import type { HospitalResult, PhsDashboardData, PhsFormula, PhsRow } from "./typ
  * STEMI (KPI15.1) is loaded only for a logged-in user. Aggregates only.
  */
 
+/** Display-name overrides on /district (the HDC cohort differs from the province wording). */
+const DISTRICT_NAME_OVERRIDES: Readonly<Record<string, string>> = {
+  KPI09: "MMR เข็ม 2 (เด็กอายุครบ 2 ปี)",
+};
+
 const LOAD_ERROR = "ไม่สามารถดึงข้อมูลจาก HDC ได้";
 const LOAD_CONCURRENCY = 3;
 
@@ -275,7 +280,7 @@ export async function getPhsDistrictDashboard(
     rows: buildRows(kpis, province, { results: own }, districtFeasibilityOf, {
       mainBy: "own",
       only: PHS_DISTRICT_IDS,
-    }),
+    }).map((r) => (r.id in DISTRICT_NAME_OVERRIDES ? { ...r, name: DISTRICT_NAME_OVERRIDES[r.id] } : r)),
     dataAsOf: period.dataAsOf,
     ...(freshness
       ? freshnessOf(freshness, period.dataAsOf)

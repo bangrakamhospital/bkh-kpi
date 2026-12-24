@@ -10,7 +10,6 @@ import {
   centerPage,
   type CenterPage,
 } from "@/lib/kpi/district-center-items";
-import { CenterSubNav } from "./CenterSubNav";
 
 /** Page frame shared by every /district/center/* page. */
 export function CenterPageShell({
@@ -23,7 +22,7 @@ export function CenterPageShell({
   children: React.ReactNode;
 }) {
   const page = href === CENTER_HOME ? null : centerPage(href);
-  const title = page ? `ข้อ ${page.no} ${page.title}` : "ศูนย์ข้อมูลอำเภอบางระกำ";
+  const title = page ? page.title : "ศูนย์ข้อมูลอำเภอบางระกำ";
   const description = page
     ? page.description
     : "รวมแดชบอร์ดตามรายการตรวจรับ แต่ละข้อเปิดดูได้โดยตรง ข้อมูลจากฐาน HDC อำเภอ (43 แฟ้ม)";
@@ -39,7 +38,14 @@ export function CenterPageShell({
             <p className="text-base font-bold tracking-wide text-brand-100">
               โรงพยาบาลบางระกำ KPI
             </p>
-            <h1 className="mt-0.5 text-sm font-semibold leading-5">{title}</h1>
+            <h1 className="mt-0.5 text-sm font-semibold leading-5">
+              {title}
+              {page && (
+                <span className="ml-2 text-xs font-normal text-brand-100/80">
+                  TOR ข้อ {page.no}
+                </span>
+              )}
+            </h1>
             <p className="text-xs text-brand-100">{description}</p>
           </div>
           <HeaderAuth />
@@ -49,9 +55,6 @@ export function CenterPageShell({
         </div>
         <div className="mx-auto mt-3 w-full max-w-6xl px-4 sm:px-6">
           <DistrictSubNav />
-        </div>
-        <div className="mx-auto mt-3 w-full max-w-6xl px-4 sm:px-6">
-          <CenterSubNav />
         </div>
       </header>
       <main className="mx-auto -mt-8 w-full max-w-6xl flex-1 px-4 pb-8 sm:px-6">

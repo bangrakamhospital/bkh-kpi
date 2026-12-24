@@ -1,19 +1,11 @@
-import { CenterPageShell } from "@/components/kpi/district-center/CenterPageShell";
-import { DistrictPpDashboard } from "@/components/kpi/district-pp/DistrictPpDashboard";
-import { centerPage } from "@/lib/kpi/district-center-items";
+import { redirect } from "next/navigation";
 
-const HREF = "/district/center/pp-workload";
-
-export const metadata = {
-  title: `ข้อ ${centerPage(HREF).no} PP workload ระดับอำเภอ | โรงพยาบาลบางระกำ KPI`,
-};
-
-export default function CenterPpWorkloadPage(
+/** Merged into /district/pp (Basic tab); kept so old links keep working. */
+export default async function CenterPpWorkloadRedirect(
   props: PageProps<"/district/center/pp-workload">,
 ) {
-  return (
-    <CenterPageShell href={HREF} searchParams={props.searchParams}>
-      <DistrictPpDashboard searchParams={props.searchParams} fixedView="basic" />
-    </CenterPageShell>
-  );
+  const { fy } = await props.searchParams;
+  const q = new URLSearchParams({ view: "basic" });
+  if (typeof fy === "string" && /^\d{4}$/.test(fy)) q.set("fy", fy);
+  redirect(`/district/pp?${q.toString()}`);
 }

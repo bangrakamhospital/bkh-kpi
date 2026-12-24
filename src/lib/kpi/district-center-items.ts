@@ -7,7 +7,7 @@
 export interface CenterPage {
   /** Checklist number. */
   no: number;
-  href: `/district/center/${string}`;
+  href: `/district/${string}`;
   /** Short label for the navigation. */
   label: string;
   /** Title exactly as written in the checklist. */
@@ -20,14 +20,14 @@ export const CENTER_HOME = "/district/center";
 export const CENTER_PAGES: readonly CenterPage[] = [
   {
     no: 4,
-    href: "/district/center/ppfs",
+    href: "/district/pp?view=ppfs",
     label: "PPFS",
     title: "Dashboard ติดตามผลการดำเนินงาน PPFS ระดับอำเภอ",
     description: "เป้าหมาย ผลงาน และเงินตามอัตรา สปสช. รายหน่วยบริการ ตำบล และหมู่",
   },
   {
     no: 5,
-    href: "/district/center/pp-workload",
+    href: "/district/pp?view=basic",
     label: "PP workload",
     title: "Dashboard ติดตามผลการดำเนินงาน PP workload ระดับอำเภอ",
     description: "ปริมาณงานบริการ P&P Basic Services เทียบเป้าหมาย รายหน่วยบริการ ตำบล และหมู่",
