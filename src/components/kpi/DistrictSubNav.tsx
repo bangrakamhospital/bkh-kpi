@@ -11,7 +11,6 @@ const LINKS: readonly { href: string; label: string; exact?: boolean }[] = [
   { href: "/district/center/child-development", label: "พัฒนาการเด็ก" },
   { href: "/district/center/elderly", label: "ผู้สูงอายุ" },
   { href: "/district/center/map", label: "แผนที่กลุ่มเปราะบาง" },
-  { href: "/district/center", label: "สารบัญตรวจรับ (TOR)", exact: true },
 ];
 
 /** One-level sub-navigation shared by /district, /district/pp and /district/center/*. */
