@@ -3,25 +3,28 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const LINKS = [
-  { href: "/district", label: "ตัวชี้วัดทั้งอำเภอ" },
-  { href: "/district/pp", label: "PP รายได้อำเภอ" },
-  { href: "/district/center", label: "ศูนย์ข้อมูลอำเภอ" },
-] as const;
+const LINKS: readonly { href: string; label: string; exact?: boolean }[] = [
+  { href: "/district", label: "ภาพรวมตัวชี้วัด", exact: true },
+  { href: "/district/pp", label: "รายได้ PP" },
+  { href: "/district/center/vaccine", label: "วัคซีนเด็ก" },
+  { href: "/district/center/ncd", label: "คัดกรองโรคเรื้อรัง" },
+  { href: "/district/center/child-development", label: "พัฒนาการเด็ก" },
+  { href: "/district/center/elderly", label: "ผู้สูงอายุ" },
+  { href: "/district/center/map", label: "แผนที่กลุ่มเปราะบาง" },
+  { href: "/district/center", label: "สารบัญตรวจรับ (TOR)", exact: true },
+];
 
-/** Sub-navigation shared by /district, /district/pp and /district/center/*. */
+/** One-level sub-navigation shared by /district, /district/pp and /district/center/*. */
 export function DistrictSubNav() {
   const pathname = usePathname();
 
   return (
     <nav aria-label="หมวดย่อยระดับอำเภอ" className="overflow-x-auto">
       <ul className="flex min-w-max gap-2">
-        {LINKS.map(({ href, label }) => {
-          // /district is the parent of the others: exact match only
-          const active =
-            href === "/district"
-              ? pathname === href
-              : pathname === href || pathname.startsWith(`${href}/`);
+        {LINKS.map(({ href, label, exact }) => {
+          const active = exact
+            ? pathname === href
+            : pathname === href || pathname.startsWith(`${href}/`);
           return (
             <li key={href}>
               <Link

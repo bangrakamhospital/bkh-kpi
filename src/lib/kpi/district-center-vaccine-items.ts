@@ -57,7 +57,7 @@ const DOSES: readonly (readonly [
   [2, "je1", "JE ครั้งที่ 1", "JE เชื้อเป็น 1 หรือ JE เชื้อตาย 1 (รหัส J11 หรือ 051)", 90],
   [5, "dtp5", "DTP กระตุ้น 2 (เข็ม 5)", "DTP5 (รหัส 035)", 90],
   [5, "opv5", "OPV ครั้งที่ 5", "OPV5 (รหัส 085)", 90],
-  [3, "mmr2", "MMR เข็ม 2", "MMR เข็ม 2 (รหัส 073)", 95],
+  [3, "mmr2", "MMR เข็ม 2 (เด็กอายุครบ 3 ปี)", "MMR เข็ม 2 (รหัส 073)", 95],
 ];
 
 const COMPLETE: readonly (readonly [VaccineCohortYears, string])[] = [

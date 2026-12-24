@@ -1,19 +1,11 @@
-import { CenterPageShell } from "@/components/kpi/district-center/CenterPageShell";
-import { DistrictPpDashboard } from "@/components/kpi/district-pp/DistrictPpDashboard";
-import { centerPage } from "@/lib/kpi/district-center-items";
+import { redirect } from "next/navigation";
 
-const HREF = "/district/center/ppfs";
-
-export const metadata = {
-  title: `ข้อ ${centerPage(HREF).no} PPFS ระดับอำเภอ | โรงพยาบาลบางระกำ KPI`,
-};
-
-export default function CenterPpfsPage(
+/** Merged into /district/pp (PPFS tab); kept so old links keep working. */
+export default async function CenterPpfsRedirect(
   props: PageProps<"/district/center/ppfs">,
 ) {
-  return (
-    <CenterPageShell href={HREF} searchParams={props.searchParams}>
-      <DistrictPpDashboard searchParams={props.searchParams} fixedView="ppfs" />
-    </CenterPageShell>
-  );
+  const { fy } = await props.searchParams;
+  const q = new URLSearchParams({ view: "ppfs" });
+  if (typeof fy === "string" && /^\d{4}$/.test(fy)) q.set("fy", fy);
+  redirect(`/district/pp?${q.toString()}`);
 }
