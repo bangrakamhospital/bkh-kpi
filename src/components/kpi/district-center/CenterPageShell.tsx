@@ -5,11 +5,7 @@ import { RequireLogin } from "@/components/auth/RequireLogin";
 import { DistrictSubNav } from "@/components/kpi/DistrictSubNav";
 import { FiscalYearSuspense } from "@/components/kpi/FiscalYearSuspense";
 import { KpiTabs } from "@/components/kpi/KpiTabs";
-import {
-  CENTER_HOME,
-  centerPage,
-  type CenterPage,
-} from "@/lib/kpi/district-center-items";
+import { centerPage, type CenterPage } from "@/lib/kpi/district-center-items";
 
 /** Page frame shared by every /district/center/* page. */
 export function CenterPageShell({
@@ -17,15 +13,12 @@ export function CenterPageShell({
   searchParams,
   children,
 }: {
-  href: CenterPage["href"] | typeof CENTER_HOME;
+  href: CenterPage["href"];
   searchParams: Promise<Record<string, string | string[] | undefined>>;
   children: React.ReactNode;
 }) {
-  const page = href === CENTER_HOME ? null : centerPage(href);
-  const title = page ? page.title : "ศูนย์ข้อมูลอำเภอบางระกำ";
-  const description = page
-    ? page.description
-    : "รวมแดชบอร์ดตามรายการตรวจรับ แต่ละข้อเปิดดูได้โดยตรง ข้อมูลจากฐาน HDC อำเภอ (43 แฟ้ม)";
+  const page = centerPage(href);
+  const { title, description } = page;
 
   return (
     <>
@@ -40,11 +33,9 @@ export function CenterPageShell({
             </p>
             <h1 className="mt-0.5 text-sm font-semibold leading-5">
               {title}
-              {page && (
-                <span className="ml-2 text-xs font-normal text-brand-100/80">
-                  TOR ข้อ {page.no}
-                </span>
-              )}
+              <span className="ml-2 text-xs font-normal text-brand-100/80">
+                TOR ข้อ {page.no}
+              </span>
             </h1>
             <p className="text-xs text-brand-100">{description}</p>
           </div>

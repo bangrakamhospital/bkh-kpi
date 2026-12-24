@@ -1,7 +1,6 @@
 /**
  * Pages of the district data center, numbered as in the inspection
- * checklist. Client-safe (constants only); used by the index page and the
- * sub-navigation.
+ * checklist. Client-safe (constants only); used by the page headers.
  */
 
 export interface CenterPage {
@@ -14,8 +13,6 @@ export interface CenterPage {
   title: string;
   description: string;
 }
-
-export const CENTER_HOME = "/district/center";
 
 export const CENTER_PAGES: readonly CenterPage[] = [
   {
