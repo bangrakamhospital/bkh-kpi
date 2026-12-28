@@ -2,13 +2,14 @@
 
 import { useSyncExternalStore } from "react";
 
-/** bkh-wait (waiting time + bed board) runs on the same host as this app, port 84. */
+/** bkh-wait (waiting time, bed board, lab dashboard) runs on the same host as this app, port 84. */
 const WAIT_PORT = 84;
 
 /** Pages on bkh-wait that this app links to. */
 export const WAIT_PATHS = {
   opd: "/opd",
   beds: "/beds",
+  lab: "/lab",
 } as const;
 
 export type WaitPage = keyof typeof WAIT_PATHS;
