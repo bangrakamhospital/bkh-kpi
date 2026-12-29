@@ -59,7 +59,7 @@ export async function EyeDashboard({
             (รอลงรหัสหรือผ่าตัดอื่น ตัวเลขผ่าตัดช่วงล่าสุดอาจเพิ่มขึ้นหลังลงรหัส)
           </p>
           <EyeDailyCharts c={counts} />
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="space-y-4">
             <EyeDxTable c={counts} />
             <EyeDxTrendTable c={counts} />
           </div>

@@ -190,7 +190,7 @@ export function EyeDxTable({ c }: { c: EyeCounts }) {
               ),
               row: r,
             }))}
-            minWidthClass="min-w-[36rem]"
+            minWidthClass="min-w-full"
           />
         )}
       </div>
