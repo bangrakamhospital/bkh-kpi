@@ -6,7 +6,8 @@ import { EYE_MIN_FISCAL_YEAR, getEyeCounts, resolveEyePeriod } from "@/lib/kpi/d
 import type { EyeCounts } from "@/lib/kpi/dept-eye-types";
 import { fiscalYearOf, todayIsoDate } from "@/lib/kpi/fiscal-year";
 import { SUPPRESSION_NOTE } from "../format";
-import { EyeCountCards, EyeDailyCharts, EyeDxTable, EyeDxTrendTable } from "./EyeCountPanels";
+import { EyeCountCards, EyeDxTable, EyeDxTrendTable, EyeOpsChart, EyeVisitsChart } from "./EyeCountPanels";
+import { EyeDailyOpsSection, EyeDailyOpsSkeleton } from "./EyeDailyOpsSection";
 import { EyeFinanceSection } from "./EyeFinanceSection";
 import { EYE_PATH, EyePeriodBar } from "./EyePeriodBar";
 
@@ -14,7 +15,9 @@ type Param = string | string[] | undefined;
 
 /**
  * Body of /dept/eye. Counts are public (small-cell suppressed on the
- * server); the finance part renders only for an approved login.
+ * server); operations per day (month view) and the finance part render
+ * only for an approved login (each in its own Suspense, session check
+ * before any query).
  */
 export async function EyeDashboard({
   searchParams,
@@ -52,7 +55,22 @@ export async function EyeDashboard({
         <>
           <EyeCountCards c={counts} />
           <p className="-mt-2 text-xs text-zinc-600 dark:text-zinc-400">{SUPPRESSION_NOTE}</p>
-          <EyeDailyCharts c={counts} />
+          <div className="grid gap-4 lg:grid-cols-2">
+            <EyeVisitsChart c={counts} />
+            {counts.opsBuckets ? (
+              <EyeOpsChart
+                period={counts.period}
+                granularity={counts.granularity}
+                buckets={counts.opsBuckets}
+                pterygium={counts.pterygium}
+                cataract={counts.cataract}
+              />
+            ) : (
+              <Suspense fallback={<EyeDailyOpsSkeleton />}>
+                <EyeDailyOpsSection period={period} />
+              </Suspense>
+            )}
+          </div>
           <div className="space-y-4">
             <EyeDxTable c={counts} />
             <EyeDxTrendTable c={counts} />

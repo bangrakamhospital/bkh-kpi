@@ -7,9 +7,11 @@ import { query } from "@/lib/db/his";
 import type {
   EyeBucket,
   EyeCounts,
+  EyeDailyOps,
   EyeDxRow,
   EyeFinance,
   EyeFinanceBucket,
+  EyeOpsBucket,
   EyePeriod,
   EyeWardMoney,
   EyeWardType,
@@ -35,7 +37,10 @@ import {
  * Eye clinic dashboard (/dept/eye), HOSxP only, aggregates only.
  *  - getEyeCounts: visits, people, operations, diagnoses (public; every
  *    count is small-cell suppressed HERE, exact counts never leave the
- *    server).
+ *    server). Operations per DAY are not public: the model keeps only
+ *    the (suppressed) month and year totals of the operations.
+ *  - getEyeDailyOps: operations per day of a month, exact (login only;
+ *    the page / export call it only for an approved session).
  *  - getEyeFinance: monthly charges (login only; the page calls it only
  *    for an approved session).
  * Definitions: docs/kpi/dept-eye.md. SQL: ./sql/dept-eye-hosxp.ts.
@@ -160,8 +165,14 @@ interface EyeFyModel {
   /** Days published per month (whole month, up to `end`, 0 after). */
   daysPerMonth: number[];
   visits: SuppressedHierarchy;
-  pterygium: SuppressedHierarchy;
-  cataract: SuppressedHierarchy;
+  /**
+   * Operations: month and year totals only. Suppressed with the day level
+   * (suppressHierarchy, as when the days were public) so the published
+   * totals stay exactly what was published before; the day leaves are
+   * dropped here and never cached in the public model.
+   */
+  pterygium: SuppressedTotals;
+  cataract: SuppressedTotals;
   persons: { groups: (number | null)[]; total: number | null };
   clinicDays: { groups: number[]; total: number };
   dx: {
@@ -173,6 +184,11 @@ interface EyeFyModel {
     topYear: string[];
   };
 }
+
+type SuppressedTotals = Pick<SuppressedHierarchy, "groups" | "total">;
+
+/** Drop the leaves (operations per day are login only). */
+const totalsOnly = ({ groups, total }: SuppressedHierarchy): SuppressedTotals => ({ groups, total });
 
 const byExactRank = (counts: Map<string, number>): string[] =>
   [...counts]
@@ -236,8 +252,8 @@ async function loadEyeFy(fiscalYear: number, end: string, closed: boolean): Prom
   }
 
   const sVisits = suppressHierarchy(visits);
-  const sPterygium = suppressHierarchy(pterygium);
-  const sCataract = suppressHierarchy(cataract);
+  const sPterygium = totalsOnly(suppressHierarchy(pterygium));
+  const sCataract = totalsOnly(suppressHierarchy(cataract));
 
   // people: not additive, published per month and for the year only;
   // hidden when 1-4 or when the visits of that period are hidden (people
@@ -338,7 +354,7 @@ export async function getEyeCounts(period: EyePeriod): Promise<EyeCounts> {
 }
 
 /** Published value of a hierarchy for the period: one month, or the year. */
-function periodValue(h: SuppressedHierarchy, g: number | null): number | null {
+function periodValue(h: SuppressedTotals, g: number | null): number | null {
   return g === null ? h.total : h.groups[g];
 }
 
@@ -357,16 +373,18 @@ function eyeCountsView(model: EyeFyModel, period: EyePeriod): EyeCounts {
       : Array.from({ length: model.daysPerMonth[g] }, (_, i) => `${period.month}-${String(i + 1).padStart(2, "0")}`);
 
   const visits = bucketValues(model.visits, g, monthCount);
-  const pterygium = bucketValues(model.pterygium, g, monthCount);
-  const cataract = bucketValues(model.cataract, g, monthCount);
   // a hidden cell is null and stays null; only a missing index becomes 0
   const at = (xs: (number | null)[], i: number) => (xs[i] === undefined ? 0 : xs[i]);
-  const buckets: EyeBucket[] = keys.map((key, i) => ({
-    key,
-    visits: at(visits, i),
-    pterygium: at(pterygium, i),
-    cataract: at(cataract, i),
-  }));
+  const buckets: EyeBucket[] = keys.map((key, i) => ({ key, visits: at(visits, i) }));
+  // operations: per month in the year view only (per day = login only)
+  const opsBuckets: EyeOpsBucket[] | null =
+    g === null
+      ? keys.map((key, i) => ({
+          key,
+          pterygium: at(model.pterygium.groups, i),
+          cataract: at(model.cataract.groups, i),
+        }))
+      : null;
 
   // diagnoses of the period: the period's list; published value = the
   // model cell; order: published values (desc) then hidden ones by code,
@@ -399,12 +417,60 @@ function eyeCountsView(model: EyeFyModel, period: EyePeriod): EyeCounts {
     pterygium: periodValue(model.pterygium, g),
     cataract: periodValue(model.cataract, g),
     buckets,
+    opsBuckets,
     dx: sorted.map((r) => r.row),
     dxTrend: {
       codes: trend.map((r) => ({ code: r.row.code, name: r.row.nameTh || r.row.nameEn })),
       rows: keys.map((key, k) => ({ key, values: trendValues.map((v) => at(v, k)) })),
     },
     updatedAt: new Date().toISOString(),
+  };
+}
+
+// --- operations per day (login only) -------------------------------------------------
+
+/**
+ * Exact operations per day of the period's month (NOT suppressed). Login
+ * only: call it ONLY after hasApprovedSession() / requireSession() (the
+ * public counts never contain these). Same rendering contract as
+ * getEyeCounts. Throws for a whole-year period.
+ */
+export async function getEyeDailyOps(period: EyePeriod): Promise<EyeDailyOps> {
+  await io();
+  if (period.month === null) throw new Error("daily operations need a month");
+  const ops = await loadEyeDailyOps(period.start, period.end, period.closed);
+  return { period, ...ops, updatedAt: new Date().toISOString() };
+}
+
+/** Separate cache entry from the public model (keyed by the month's range). */
+async function loadEyeDailyOps(
+  start: string,
+  end: string,
+  closed: boolean,
+): Promise<Omit<EyeDailyOps, "period" | "updatedAt">> {
+  "use cache";
+  cacheTag(DEPT_EYE_CACHE_TAG);
+
+  const rows = await query<OpsRow>(EYE_OPS_SQL, eyeParams(start, end));
+  const byDay = new Map(rows.map((r) => [r.d, r]));
+  const month = start.slice(0, 7);
+  const days = Number(end.slice(8, 10));
+  const buckets = Array.from({ length: days }, (_, i) => {
+    const key = `${month}-${String(i + 1).padStart(2, "0")}`;
+    const r = byDay.get(key);
+    return { key, pterygium: num(r?.pterygium), cataract: num(r?.cataract) };
+  });
+
+  if (closed) {
+    cacheLife("days");
+  } else {
+    cacheLife("hours");
+  }
+
+  return {
+    buckets,
+    pterygium: sum(buckets.map((b) => b.pterygium)),
+    cataract: sum(buckets.map((b) => b.cataract)),
   };
 }
 
