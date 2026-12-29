@@ -32,13 +32,10 @@ export interface EyeDxRow {
   nameEn: string;
   /** Visits with the code in any position. */
   visits: number | null;
-  /** Of which as principal diagnosis. */
-  pdxVisits: number | null;
-  persons: number | null;
 }
 
 export interface EyeDxTrend {
-  /** The TREND_DX most frequent principal diagnoses. */
+  /** The TREND_DX first codes of the period's list (same measure as `dx`). */
   codes: { code: string; name: string }[];
   /** Same bucket keys as `buckets`; values in `codes` order. */
   rows: { key: string; values: (number | null)[] }[];
@@ -53,10 +50,6 @@ export interface EyeCounts {
   clinicDays: number;
   pterygium: number | null;
   cataract: number | null;
-  /** Eye-ward admissions in the period (regdate). */
-  wardAdmissions: number | null;
-  /** Of which without a pterygium / cataract code (not coded yet, other). */
-  wardWithoutCode: number | null;
   buckets: EyeBucket[];
   dx: EyeDxRow[];
   dxTrend: EyeDxTrend;
@@ -97,7 +90,16 @@ export interface EyeFinance {
   fiscalYear: number;
   /** Twelve months Oct–Sep. */
   months: EyeFinanceBucket[];
+  /** Eye-ward admissions / not coded yet per month (regdate). */
+  wardCoding: EyeWardCoding[];
   /** Days of the fiscal year with eye-ward discharges (ward part only). */
   days: EyeFinanceBucket[];
   updatedAt: string;
+}
+
+/** Eye-ward admissions of a month (regdate) and those without an operation code. */
+export interface EyeWardCoding {
+  month: string;
+  admissions: number;
+  withoutCode: number;
 }

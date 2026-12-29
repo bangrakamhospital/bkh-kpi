@@ -138,47 +138,119 @@ export interface SuppressedSeries {
   total: number | null;
 }
 
+export interface SeriesOptions {
+  /** Cells that must be hidden whatever their value (e.g. set by another table). */
+  forced?: readonly boolean[];
+  /** The total must be hidden (e.g. hidden in another table). */
+  forceTotal?: boolean;
+}
+
 /**
  * Small-cell suppression of a series of disjoint counts published with
  * their total (e.g. visits or operations per day of a period). Same idea
  * as suppressTambonTotals() rules 1-4 and 6, for a series without a base:
- *  1. a value of 1-4 is hidden (0 stays visible);
- *  2. when exactly one value is hidden, or every hidden value is the same
- *     (n hidden values adding up to n or 4n would be recovered exactly),
- *     the smallest other NON-ZERO value is hidden too (ties: the earlier
- *     one), so the hidden values cannot be recovered by subtraction; when
- *     there is none, or that value ties with a published one, the total
- *     is hidden instead / as well;
- *  3. a total of 1-4 is hidden.
+ *  1. a value of 1-4 is hidden (0 stays visible), and every `forced` cell;
+ *  2. when the total is published and exactly one value is hidden, or
+ *     every hidden value is the same (n hidden values adding up to n or 4n
+ *     would be recovered exactly), the smallest other NON-ZERO value is
+ *     hidden too (ties: the earlier one); when there is none, or that
+ *     value ties with a published one, the total is hidden as well;
+ *  3. a total of 1-4 (or `forceTotal`) is hidden; a hidden total with no
+ *     hidden value would equal the sum of the published ones, so the
+ *     smallest non-zero value is hidden too.
  * Throws on a value that is not a non-negative integer (fails closed).
  */
-export function suppressSeries(values: readonly number[]): SuppressedSeries {
+export function suppressSeries(
+  values: readonly number[],
+  options: SeriesOptions = {},
+): SuppressedSeries {
   for (const n of values) {
     if (!Number.isInteger(n) || n < 0) throw new RangeError("invalid count");
   }
   const total = values.reduce((a, b) => a + b, 0);
   const hidden = new Set<number>();
   values.forEach((n, i) => {
-    if (isSmallCell(n)) hidden.add(i);
+    if (isSmallCell(n) || options.forced?.[i]) hidden.add(i);
   });
-  let hideTotal = isSmallCell(total);
-  const sameValues = hidden.size > 1 && new Set([...hidden].map((i) => values[i])).size === 1;
-  if (hidden.size === 1 || sameValues) {
+  let hideTotal = isSmallCell(total) || options.forceTotal === true;
+
+  const smallestVisible = (): number => {
     let next = -1;
     values.forEach((n, i) => {
       if (n > 0 && !hidden.has(i) && (next < 0 || n < values[next])) next = i;
     });
-    if (next < 0) {
-      hideTotal = true;
-    } else {
-      hidden.add(next);
-      if (values.some((n, i) => i !== next && !hidden.has(i) && n === values[next])) {
+    return next;
+  };
+
+  if (hideTotal) {
+    if (hidden.size === 0) {
+      const next = smallestVisible();
+      if (next >= 0) hidden.add(next);
+    }
+  } else {
+    const sameValues = hidden.size > 1 && new Set([...hidden].map((i) => values[i])).size === 1;
+    if (hidden.size === 1 || sameValues) {
+      const next = smallestVisible();
+      if (next < 0) {
         hideTotal = true;
+      } else {
+        hidden.add(next);
+        if (values.some((n, i) => !hidden.has(i) && n === values[next])) hideTotal = true;
       }
     }
   }
   return {
     values: values.map((n, i) => (hidden.has(i) ? null : n)),
     total: hideTotal ? null : total,
+  };
+}
+
+export interface SuppressedHierarchy {
+  /** Leaves per group (e.g. days of each month); null = hidden. */
+  leaves: (number | null)[][];
+  /** Group totals (e.g. months); null = hidden. */
+  groups: (number | null)[];
+  /** Grand total (e.g. fiscal year); null = hidden. */
+  total: number | null;
+}
+
+/**
+ * Two-level suppression (days -> months -> fiscal year) for counts that
+ * are published at every level on different views: the days of a month
+ * with the month total (month view) and the months with the year total
+ * (year view). One decision per cell, so no view can be combined with
+ * another to recover a hidden value:
+ *  1. each group: suppressSeries(leaves) (forced leaves / total allowed);
+ *  2. the groups: suppressSeries(group totals), the groups hidden in 1
+ *     forced;
+ *  3. a group newly hidden in 2 is re-run with its total forced hidden
+ *     (so at least one of its leaves is hidden too).
+ */
+export function suppressHierarchy(
+  leaves: readonly (readonly number[])[],
+  options: {
+    forcedLeaves?: readonly (readonly boolean[])[];
+    forcedGroups?: readonly boolean[];
+    forceTotal?: boolean;
+  } = {},
+): SuppressedHierarchy {
+  const runGroup = (g: number, forceTotal: boolean) =>
+    suppressSeries(leaves[g], {
+      forced: options.forcedLeaves?.[g],
+      forceTotal: forceTotal || options.forcedGroups?.[g] === true,
+    });
+  const groups = leaves.map((_, g) => runGroup(g, false));
+  const sums = leaves.map((l) => l.reduce((a, b) => a + b, 0));
+  const top = suppressSeries(sums, {
+    forced: groups.map((r) => r.total === null),
+    forceTotal: options.forceTotal,
+  });
+  top.values.forEach((v, g) => {
+    if (v === null && groups[g].total !== null) groups[g] = runGroup(g, true);
+  });
+  return {
+    leaves: groups.map((r) => r.values),
+    groups: top.values,
+    total: top.total,
   };
 }

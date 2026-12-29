@@ -14,7 +14,7 @@ import { sqlCodeList } from "./screening-common";
  *    @/lib/kpi/clinic-registry (same rule as /clinic/eye), by vstdate.
  *  - Diagnoses: ovstdiag of those visits; ICD-10 only (the code starts
  *    with a letter: ovstdiag also holds ICD-9-CM procedure codes such as
- *    eye examinations, which are not diagnoses). diagtype '1' = principal.
+ *    eye examinations, which are not diagnoses), in any position.
  *  - Operations: iptoprt (IPD procedure codes entered by the coders), by
  *    opdate. The operating-room module (operation_list) is not used by
  *    the hospital (no rows in recent years), and ovstoprt holds no eye
@@ -50,9 +50,9 @@ export const EYE_WARDS = ["16"] as const;
 export const PTERYGIUM_ICD9_PREFIXES = ["113"] as const;
 export const CATARACT_ICD9_PREFIXES = ["131", "132", "133", "134", "135", "136"] as const;
 
-/** Diagnoses listed (by visits with the code in any position). */
+/** Diagnoses listed per period (by visits with the code in any position). */
 export const TOP_DX = 15;
-/** Principal diagnoses followed day by day. */
+/** Diagnoses followed day by day / month by month (the first TOP_DX ones). */
 export const TREND_DX = 5;
 
 const IN_PERIOD = (col: string) =>
@@ -73,23 +73,33 @@ const PTERYGIUM = likeAny("p.icd9", PTERYGIUM_ICD9_PREFIXES);
 const CATARACT = likeAny("p.icd9", CATARACT_ICD9_PREFIXES);
 
 /**
- * Per vstdate: visits and distinct people; WITH ROLLUP row (d = NULL) =
- * the whole period (people counted once).
+ * The counts are loaded once per fiscal year (period = the fiscal year,
+ * capped at today) and suppressed together in the loader, so that the
+ * month view and the year view publish the same decision for every cell.
  */
+
+/** Visits per vstdate. */
 export const EYE_DAYS_SQL = `
 SELECT DATE_FORMAT(o.vstdate, '%Y-%m-%d') AS d,
-       COUNT(*)                            AS visits,
-       COUNT(DISTINCT o.hn)                AS persons
+       COUNT(*)                            AS visits
 FROM ovst o
 WHERE ${VISIT_WHERE}
-GROUP BY o.vstdate WITH ROLLUP
+GROUP BY o.vstdate
 `;
 
 /**
- * Per opdate: admissions with a pterygium / cataract operation code
- * (ix_opdate range); WITH ROLLUP row (d = NULL) = distinct admissions of
- * the period.
+ * Distinct people per month; WITH ROLLUP row (ym = NULL) = the period
+ * (people counted once).
  */
+export const EYE_PERSONS_SQL = `
+SELECT DATE_FORMAT(o.vstdate, '%Y-%m') AS ym,
+       COUNT(DISTINCT o.hn)            AS persons
+FROM ovst o
+WHERE ${VISIT_WHERE}
+GROUP BY ym WITH ROLLUP
+`;
+
+/** Per opdate: admissions with a pterygium / cataract operation code (ix_opdate range). */
 export const EYE_OPS_SQL = `
 SELECT DATE_FORMAT(p.opdate, '%Y-%m-%d')            AS d,
        COUNT(DISTINCT IF(${PTERYGIUM}, p.an, NULL)) AS pterygium,
@@ -97,15 +107,47 @@ SELECT DATE_FORMAT(p.opdate, '%Y-%m-%d')            AS d,
 FROM iptoprt p
 WHERE ${IN_PERIOD("p.opdate")}
   AND (${PTERYGIUM} OR ${CATARACT})
-GROUP BY p.opdate WITH ROLLUP
+GROUP BY p.opdate
 `;
 
 /**
- * Admissions to the eye ward in the period (regdate) and those without a
- * pterygium / cataract code yet (not coded, or another operation).
+ * Visits per (vstdate, ICD-10) of the clinic visits, the code in any
+ * position. All codes: the loader ranks them per month / per year (one
+ * scan of the period instead of one query per view).
  */
-export const EYE_WARD_SQL = `
-SELECT COUNT(*) AS admissions,
+export const EYE_DX_DAYS_SQL = `
+SELECT DATE_FORMAT(o.vstdate, '%Y-%m-%d') AS d,
+       d.icd10                            AS code,
+       COUNT(DISTINCT o.vn)               AS visits
+FROM ovst o
+JOIN ovstdiag d
+  ON d.vn = o.vn
+WHERE ${VISIT_WHERE}
+  AND ${ICD10_ONLY("d.icd10")}
+GROUP BY o.vstdate, d.icd10
+`;
+
+/**
+ * Names of `count` ICD-10 codes, bound as :c0 .. :c<count-1> (the codes
+ * come from the database, so they are parameters, never SQL text).
+ */
+export function eyeDxNamesSql(count: number): string {
+  if (!Number.isInteger(count) || count < 1 || count > 500) throw new Error("bad code count");
+  const params = Array.from({ length: count }, (_, i) => `:c${i}`).join(", ");
+  return `
+SELECT i.code, i.name AS name_en, i.tname AS name_th
+FROM icd101 i
+WHERE i.code IN (${params})
+`;
+}
+
+/**
+ * Eye-ward admissions per month of regdate (login only) and those without
+ * a pterygium / cataract code yet (not coded, or another operation).
+ */
+export const EYE_WARD_CODING_SQL = `
+SELECT DATE_FORMAT(a.regdate, '%Y-%m') AS ym,
+       COUNT(*) AS admissions,
        SUM(NOT EXISTS (
          SELECT 1 FROM iptoprt p
          WHERE p.an = a.an AND (${PTERYGIUM} OR ${CATARACT})
@@ -113,68 +155,7 @@ SELECT COUNT(*) AS admissions,
 FROM ipt a
 WHERE a.ward IN (${WARDS})
   AND ${IN_PERIOD("a.regdate")}
-`;
-
-/**
- * ICD-10 of the clinic visits (any position), top TOP_DX by visits:
- * visits with the code, of which as principal (diagtype '1'), people.
- * Names from icd101 (Thai tname, English name).
- */
-export const EYE_DX_SQL = `
-SELECT x.icd10, x.visits, x.pdx_visits, x.persons,
-       i.name  AS name_en,
-       i.tname AS name_th
-FROM (
-  SELECT d.icd10,
-         COUNT(DISTINCT d.vn)                             AS visits,
-         COUNT(DISTINCT IF(d.diagtype = '1', d.vn, NULL)) AS pdx_visits,
-         COUNT(DISTINCT o.hn)                             AS persons
-  FROM ovst o
-  JOIN ovstdiag d
-    ON d.vn = o.vn
-  WHERE ${VISIT_WHERE}
-    AND ${ICD10_ONLY("d.icd10")}
-  GROUP BY d.icd10
-  ORDER BY visits DESC, d.icd10
-  LIMIT ${TOP_DX}
-) x
-LEFT JOIN icd101 i
-  ON i.code = x.icd10
-ORDER BY x.visits DESC, x.icd10
-`;
-
-/**
- * Daily visits of the TREND_DX most frequent principal diagnoses of the
- * period (diagtype '1', ICD-10).
- */
-export const EYE_DX_TREND_SQL = `
-SELECT DATE_FORMAT(v.vstdate, '%Y-%m-%d') AS d,
-       v.icd10                            AS code,
-       COUNT(DISTINCT v.vn)               AS visits
-FROM (
-  SELECT o.vn, o.vstdate, d.icd10
-  FROM ovst o
-  JOIN ovstdiag d
-    ON d.vn = o.vn
-   AND d.diagtype = '1'
-  WHERE ${VISIT_WHERE}
-    AND ${ICD10_ONLY("d.icd10")}
-) v
-JOIN (
-  SELECT d.icd10
-  FROM ovst o
-  JOIN ovstdiag d
-    ON d.vn = o.vn
-   AND d.diagtype = '1'
-  WHERE ${VISIT_WHERE}
-    AND ${ICD10_ONLY("d.icd10")}
-  GROUP BY d.icd10
-  ORDER BY COUNT(DISTINCT d.vn) DESC, d.icd10
-  LIMIT ${TREND_DX}
-) t
-  ON t.icd10 = v.icd10
-GROUP BY v.vstdate, v.icd10
-ORDER BY d, code
+GROUP BY ym
 `;
 
 /**

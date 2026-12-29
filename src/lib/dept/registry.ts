@@ -26,6 +26,12 @@ export interface DeptDef {
   icon: DeptIcon;
   /** Dashboard page, or null when the department has none yet. */
   href: string | null;
+  /**
+   * erp.org_unit.code of the department: an ERP `unit_head` of that unit
+   * may view and edit THIS department's manual expenses. The unit and the
+   * grant are created by an admin at /erp/admin (never seeded).
+   */
+  orgUnitCode?: string;
   /** Default item of a new manual expense line (Thai). */
   defaultExpenseItem?: string;
 }
@@ -38,6 +44,7 @@ export const DEPARTMENTS: readonly DeptDef[] = [
     icon: "eye",
     href: "/dept/eye",
     defaultExpenseItem: "ค่าจ้างจักษุแพทย์",
+    orgUnitCode: "EYE",
   },
   {
     slug: "er",

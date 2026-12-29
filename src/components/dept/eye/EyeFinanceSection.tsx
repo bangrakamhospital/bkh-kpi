@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LogIn } from "lucide-react";
 import { ClinicAlert } from "@/components/kpi/clinic/FiscalYearBar";
+import { formatNumber } from "@/components/kpi/format";
 import { hasApprovedSession } from "@/lib/auth/guard";
 import { loginRedirectPath } from "@/lib/auth/protected-paths";
 import { deptExpenseMonthTotals } from "@/lib/dept/expense";
@@ -151,6 +152,11 @@ export async function EyeFinanceSection({ period }: { period: EyePeriod }) {
   }));
 
   const formMonths = fiscalYearRange(period.fiscalYear).months;
+  const codingRows = fin.wardCoding.filter((r) => (period.month ? r.month === period.month : r.month <= lastMonth));
+  const coding = {
+    admissions: codingRows.reduce((s, r) => s + r.admissions, 0),
+    withoutCode: codingRows.reduce((s, r) => s + r.withoutCode, 0),
+  };
 
   return (
     <div className="space-y-4">
@@ -162,6 +168,11 @@ export async function EyeFinanceSection({ period }: { period: EyePeriod }) {
       {expenses === null && (
         <ClinicAlert>อ่านข้อมูลรายจ่ายไม่ได้ (ยังไม่ได้ตั้งค่าฐานข้อมูล ERP หรือฐานข้อมูลไม่พร้อม) จึงไม่แสดงรายจ่ายและสุทธิ</ClinicAlert>
       )}
+      <p className="text-xs text-zinc-600 dark:text-zinc-400">
+        {coding.admissions === 0
+          ? "หอผู้ป่วยตา: ไม่มีผู้ป่วยรับไว้ในช่วงนี้"
+          : `หอผู้ป่วยตา: รับไว้ในช่วงนี้ ${formatNumber(coding.admissions)} ราย ในจำนวนนี้ยังไม่มีรหัสผ่าตัดต้อเนื้อ/ต้อกระจก ${formatNumber(coding.withoutCode)} ราย (รอลงรหัสหรือผ่าตัดอื่น ตัวเลขผ่าตัดช่วงล่าสุดอาจเพิ่มขึ้นหลังลงรหัส)`}
+      </p>
       <EyeFinanceCards
         t={totals}
         periodLabel={period.month ? "ของเดือนที่เลือก" : "ทั้งปีงบที่ผ่านมา"}

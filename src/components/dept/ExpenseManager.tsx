@@ -59,8 +59,9 @@ const errorText = (err: unknown) =>
 /**
  * Manual expense lines of a department (per person, per month). Lines are
  * loaded from /api/dept/expenses, which answers 403 unless the user has
- * the department-finance permission (admin / erp_admin / finance /
- * director); editing needs admin / erp_admin / finance (`canEdit`).
+ * permission for THIS department (admin / erp_admin / finance / director,
+ * or the ERP unit_head of the department's org_unit); editing (`canEdit`)
+ * excludes director. The server re-checks every call.
  * After a change the server totals of the page are refreshed.
  */
 export function ExpenseManager({
@@ -94,7 +95,10 @@ export function ExpenseManager({
       return (
         <div className={`${cardCls} flex items-start gap-2 text-xs text-zinc-600 dark:text-zinc-400`}>
           <Lock aria-hidden="true" className={`${iconCls} mt-0.5`} />
-          รายละเอียดรายจ่ายรายบุคคลและการกรอกข้อมูล แสดงเฉพาะผู้มีบทบาทการเงิน ผู้บริหาร หรือผู้ดูแล ERP
+          <span>
+            <span className="block font-medium text-zinc-800 dark:text-zinc-200">คุณไม่มีสิทธิ์ดูหรือกรอกรายจ่ายรายบุคคลของแผนกนี้</span>
+            ผู้มีสิทธิ์: หัวหน้าหน่วยงานของแผนก (บทบาท ERP “หัวหน้าหน่วยงาน” ของหน่วยงานแผนกนี้) การเงิน ผู้ดูแล ERP (ดูและกรอกได้) และผู้บริหาร (ดูได้อย่างเดียว) ขอสิทธิ์ได้จากผู้ดูแล ERP
+          </span>
         </div>
       );
     }
@@ -263,7 +267,7 @@ export function ExpenseManager({
       </div>
       <p className="text-xs text-zinc-600 dark:text-zinc-400">
         ข้อมูลนี้ (ชื่อและค่าจ้างรายบุคคล) แสดงเฉพาะผู้มีสิทธิ์ ทุกการเพิ่ม/แก้ไข/ลบถูกบันทึกในประวัติการใช้งาน
-        {data.canEdit ? "" : " (สิทธิ์ดูอย่างเดียว)"}
+        {data.canEdit ? "" : " คุณมีสิทธิ์ดูอย่างเดียว ไม่สามารถเพิ่ม/แก้ไขได้"}
       </p>
       <InlineError message={message} />
 

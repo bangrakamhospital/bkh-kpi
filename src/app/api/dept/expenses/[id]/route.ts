@@ -15,7 +15,8 @@ type Ctx = { params: Promise<{ id: string }> };
  * PATCH  /api/dept/expenses/{id} body { item, personName?, amount, note?, version }
  *   -> 200 { row }
  * DELETE /api/dept/expenses/{id} body { version } -> 200 { ok: true } (soft delete)
- * web-app admin / erp_admin / finance only (403); 404 unknown / deleted;
+ * web-app admin / erp_admin / finance, or the unit_head of the LINE's
+ * department (403); 404 unknown / deleted;
  * 409 stale version or duplicate line. Audited in erp.audit_log.
  */
 export async function PATCH(request: Request, { params }: Ctx): Promise<Response> {

@@ -16,15 +16,18 @@ import type {
 } from "@/lib/kpi/dept-eye-types";
 import { daysInMonth, fiscalYearOf, fiscalYearRange, todayIsoDate } from "@/lib/kpi/fiscal-year";
 import { type Num, num } from "@/lib/kpi/ppfs-common";
-import { isSmallCell, suppressSeries } from "@/lib/kpi/small-cell";
+import { isSmallCell, suppressHierarchy, type SuppressedHierarchy } from "@/lib/kpi/small-cell";
 import {
   EYE_DAYS_SQL,
-  EYE_DX_SQL,
-  EYE_DX_TREND_SQL,
+  EYE_DX_DAYS_SQL,
   EYE_OPD_REVENUE_SQL,
   EYE_OPS_SQL,
+  EYE_PERSONS_SQL,
   EYE_WARD_REVENUE_SQL,
-  EYE_WARD_SQL,
+  EYE_WARD_CODING_SQL,
+  TOP_DX,
+  TREND_DX,
+  eyeDxNamesSql,
   eyeParams,
 } from "@/lib/kpi/sql/dept-eye-hosxp";
 
@@ -87,47 +90,40 @@ export function resolveEyePeriod(fyRaw: Param, mRaw: Param, today = todayIsoDate
   };
 }
 
-/** Bucket keys of a period: its days (month) or its months up to `end` (year). */
-function bucketKeys(p: EyePeriod): string[] {
-  if (p.month) {
-    const lastDay = Number(p.end.slice(8, 10));
-    return Array.from({ length: lastDay }, (_, i) => `${p.month}-${String(i + 1).padStart(2, "0")}`);
-  }
-  return fiscalYearRange(p.fiscalYear).months.filter((m) => m <= p.end.slice(0, 7));
-}
-
 // --- rows -----------------------------------------------------------------------
 
 interface DayRow extends RowDataPacket {
-  d: string | null;
+  d: string;
   visits: Num;
+}
+
+interface PersonsRow extends RowDataPacket {
+  ym: string | null;
   persons: Num;
 }
 
 interface OpsRow extends RowDataPacket {
-  d: string | null;
+  d: string;
   pterygium: Num;
   cataract: Num;
 }
 
-interface WardRow extends RowDataPacket {
-  admissions: Num;
-  without_code: Num;
+interface DxDayRow extends RowDataPacket {
+  d: string;
+  code: string;
+  visits: Num;
 }
 
-interface DxRowDb extends RowDataPacket {
-  icd10: string;
-  visits: Num;
-  pdx_visits: Num;
-  persons: Num;
+interface DxNameRow extends RowDataPacket {
+  code: string;
   name_en: string | null;
   name_th: string | null;
 }
 
-interface TrendRow extends RowDataPacket {
-  d: string;
-  code: string;
-  visits: Num;
+interface WardCodingRow extends RowDataPacket {
+  ym: string;
+  admissions: Num;
+  without_code: Num;
 }
 
 interface OpdRevenueRow extends RowDataPacket {
@@ -147,134 +143,266 @@ interface WardRevenueRow extends RowDataPacket {
   room_baht: Num;
 }
 
-const hideSmall = (n: number): number | null => (isSmallCell(n) ? null : n);
 const round2 = (x: number) => Math.round(x * 100) / 100;
 
-// --- counts (public) -------------------------------------------------------------
+// --- fiscal-year model of the public counts ------------------------------------------
 
 /**
- * Rendering contract as getStandardClinicSummary: `await io()` first,
- * render the caller inside <Suspense>; cached per (start, end) ("hours"
- * running period, "days" closed). A failure throws (nothing cached).
+ * Every public count of a fiscal year, suppressed ONCE (suppressHierarchy:
+ * days -> months -> year) so that the month view and the year view, and
+ * the tables of one view, publish the same decision for every cell.
+ * Holds no exact count: built and suppressed inside the cached function.
  */
-export async function getEyeCounts(period: EyePeriod): Promise<EyeCounts> {
-  await io();
-  return loadEyeCounts(period);
+interface EyeFyModel {
+  fiscalYear: number;
+  /** Twelve months Oct–Sep; months after `end` have no days. */
+  months: string[];
+  /** Days published per month (whole month, up to `end`, 0 after). */
+  daysPerMonth: number[];
+  visits: SuppressedHierarchy;
+  pterygium: SuppressedHierarchy;
+  cataract: SuppressedHierarchy;
+  persons: { groups: (number | null)[]; total: number | null };
+  clinicDays: { groups: number[]; total: number };
+  dx: {
+    codes: { code: string; nameTh: string; nameEn: string }[];
+    /** Aligned with `codes`. */
+    series: SuppressedHierarchy[];
+    /** Codes listed per month / for the year (exact rank, TOP_DX). */
+    topByMonth: string[][];
+    topYear: string[];
+  };
 }
 
-async function loadEyeCounts(period: EyePeriod): Promise<EyeCounts> {
+const byExactRank = (counts: Map<string, number>): string[] =>
+  [...counts]
+    .filter(([, n]) => n > 0)
+    .sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1))
+    .slice(0, TOP_DX)
+    .map(([code]) => code);
+
+const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
+
+async function loadEyeFy(fiscalYear: number, end: string, closed: boolean): Promise<EyeFyModel> {
   "use cache";
   cacheTag(DEPT_EYE_CACHE_TAG);
 
-  const params = eyeParams(period.start, period.end);
-  const [dayRows, opsRows, wardRows, dxRows, trendRows] = await Promise.all([
+  const range = fiscalYearRange(fiscalYear);
+  const params = eyeParams(range.start, end);
+  const [dayRows, personRows, opsRows, dxRows] = await Promise.all([
     query<DayRow>(EYE_DAYS_SQL, params),
+    query<PersonsRow>(EYE_PERSONS_SQL, params),
     query<OpsRow>(EYE_OPS_SQL, params),
-    query<WardRow>(EYE_WARD_SQL, params),
-    query<DxRowDb>(EYE_DX_SQL, params),
-    query<TrendRow>(EYE_DX_TREND_SQL, params),
+    query<DxDayRow>(EYE_DX_DAYS_SQL, params),
   ]);
 
-  const granularity = period.month ? "day" : "month";
-  const keyOf = (d: string) => (granularity === "day" ? d : d.slice(0, 7));
-  const keys = bucketKeys(period);
-  const index = new Map(keys.map((k, i) => [k, i]));
-  const visits = keys.map(() => 0);
-  const pterygium = keys.map(() => 0);
-  const cataract = keys.map(() => 0);
+  const endMonth = end.slice(0, 7);
+  const daysPerMonth = range.months.map((m) =>
+    m < endMonth ? daysInMonth(m) : m === endMonth ? Number(end.slice(8, 10)) : 0,
+  );
+  const monthIndex = new Map(range.months.map((m, i) => [m, i]));
+  const zeros = () => daysPerMonth.map((n) => Array.from({ length: n }, () => 0));
+  /** [month index, day index] of "YYYY-MM-DD", or null outside the period. */
+  const cell = (d: string): [number, number] | null => {
+    const g = monthIndex.get(d.slice(0, 7));
+    const i = Number(d.slice(8, 10)) - 1;
+    return g === undefined || i < 0 || i >= daysPerMonth[g] ? null : [g, i];
+  };
 
-  let persons = 0;
-  let clinicDays = 0;
+  // exact leaves (never returned)
+  const visits = zeros();
+  const pterygium = zeros();
+  const cataract = zeros();
   for (const r of dayRows) {
-    if (r.d === null) {
-      persons = num(r.persons); // WITH ROLLUP row
-      continue;
-    }
-    const i = index.get(keyOf(r.d));
-    if (i === undefined) continue;
-    visits[i] += num(r.visits);
-    if (num(r.visits) > 0) clinicDays += 1;
+    const c = cell(r.d);
+    if (c) visits[c[0]][c[1]] += num(r.visits);
   }
   for (const r of opsRows) {
-    if (r.d === null) continue;
-    const i = index.get(keyOf(r.d));
-    if (i === undefined) continue;
-    pterygium[i] += num(r.pterygium);
-    cataract[i] += num(r.cataract);
+    const c = cell(r.d);
+    if (!c) continue;
+    pterygium[c[0]][c[1]] += num(r.pterygium);
+    cataract[c[0]][c[1]] += num(r.cataract);
   }
-
-  const sVisits = suppressSeries(visits);
-  const sPterygium = suppressSeries(pterygium);
-  const sCataract = suppressSeries(cataract);
-  const buckets: EyeBucket[] = keys.map((key, i) => ({
-    key,
-    visits: sVisits.values[i],
-    pterygium: sPterygium.values[i],
-    cataract: sCataract.values[i],
-  }));
-
-  // Eye ward: admissions and those without an operation code.
-  const admissions = num(wardRows[0]?.admissions);
-  const withoutCode = num(wardRows[0]?.without_code);
-
-  // Diagnoses: hide 1-4, and the principal count when the secondary-only
-  // difference (visits - pdx) would be 1-4.
-  const dx: EyeDxRow[] = dxRows.map((r) => {
-    const v = num(r.visits);
-    const p = num(r.pdx_visits);
-    return {
-      code: r.icd10,
-      nameTh: r.name_th ?? "",
-      nameEn: r.name_en ?? "",
-      visits: hideSmall(v),
-      pdxVisits: isSmallCell(p) || isSmallCell(v - p) ? null : p,
-      persons: hideSmall(num(r.persons)),
-    };
-  });
-
-  // Trend of the top principal diagnoses, per bucket, suppressed per code.
-  const trendCodes: string[] = [];
-  const perCode = new Map<string, number[]>();
-  for (const r of trendRows) {
-    let series = perCode.get(r.code);
-    if (!series) {
-      series = keys.map(() => 0);
-      perCode.set(r.code, series);
-      trendCodes.push(r.code);
+  const perCode = new Map<string, number[][]>();
+  for (const r of dxRows) {
+    const c = cell(r.d);
+    if (!c) continue;
+    let leaves = perCode.get(r.code);
+    if (!leaves) {
+      leaves = zeros();
+      perCode.set(r.code, leaves);
     }
-    const i = index.get(keyOf(r.d));
-    if (i !== undefined) series[i] += num(r.visits);
+    leaves[c[0]][c[1]] += num(r.visits);
   }
-  trendCodes.sort((a, b) => {
-    const sum = (c: string) => perCode.get(c)!.reduce((x, y) => x + y, 0);
-    return sum(b) - sum(a) || (a < b ? -1 : 1);
+
+  const sVisits = suppressHierarchy(visits);
+  const sPterygium = suppressHierarchy(pterygium);
+  const sCataract = suppressHierarchy(cataract);
+
+  // people: not additive, published per month and for the year only;
+  // hidden when 1-4 or when the visits of that period are hidden (people
+  // often equal visits, which would reveal the hidden visit count)
+  const exactPersons = new Map(personRows.map((r) => [r.ym, num(r.persons)]));
+  const persons = {
+    groups: range.months.map((m, g) => {
+      const n = exactPersons.get(m) ?? 0;
+      return isSmallCell(n) || sVisits.groups[g] === null ? null : n;
+    }),
+    total: (() => {
+      const n = exactPersons.get(null) ?? 0;
+      return isSmallCell(n) || sVisits.total === null ? null : n;
+    })(),
+  };
+
+  const clinicDaysPerMonth = visits.map((days) => days.filter((n) => n > 0).length);
+
+  // diagnoses: codes listed in any view of the year
+  const topByMonth = range.months.map((_, g) =>
+    byExactRank(new Map([...perCode].map(([code, leaves]) => [code, sum(leaves[g])]))),
+  );
+  const topYear = byExactRank(
+    new Map([...perCode].map(([code, leaves]) => [code, sum(leaves.map(sum))])),
+  );
+  const listed = [...new Set([...topYear, ...topByMonth.flat()])].sort();
+
+  // a code cell is hidden too when "visits without this code" (the
+  // published visits minus it) would be 1-4
+  const visitMonth = visits.map(sum);
+  const visitYear = sum(visitMonth);
+  const series = listed.map((code) => {
+    const leaves = perCode.get(code)!;
+    return suppressHierarchy(leaves, {
+      forcedLeaves: leaves.map((days, g) =>
+        days.map((n, i) => sVisits.leaves[g][i] !== null && isSmallCell(visits[g][i] - n)),
+      ),
+      forcedGroups: leaves.map(
+        (days, g) => sVisits.groups[g] !== null && isSmallCell(visitMonth[g] - sum(days)),
+      ),
+      forceTotal: sVisits.total !== null && isSmallCell(visitYear - sum(leaves.map(sum))),
+    });
   });
-  const suppressedTrend = trendCodes.map((c) => suppressSeries(perCode.get(c)!).values);
-  const dxName = new Map(dxRows.map((r) => [r.icd10, r.name_th || r.name_en || ""]));
+
+  const nameRows =
+    listed.length > 0
+      ? await query<DxNameRow>(
+          eyeDxNamesSql(listed.length),
+          Object.fromEntries(listed.map((code, i) => [`c${i}`, code])),
+        )
+      : [];
+  const names = new Map(nameRows.map((r) => [r.code, r]));
 
   // Exactly one cacheLife call per invocation.
-  if (period.closed) {
+  if (closed) {
     cacheLife("days");
   } else {
     cacheLife("hours");
   }
 
   return {
+    fiscalYear,
+    months: range.months,
+    daysPerMonth,
+    visits: sVisits,
+    pterygium: sPterygium,
+    cataract: sCataract,
+    persons,
+    clinicDays: { groups: clinicDaysPerMonth, total: sum(clinicDaysPerMonth) },
+    dx: {
+      codes: listed.map((code) => ({
+        code,
+        nameTh: names.get(code)?.name_th ?? "",
+        nameEn: names.get(code)?.name_en ?? "",
+      })),
+      series,
+      topByMonth,
+      topYear,
+    },
+  };
+}
+
+// --- counts (public) -------------------------------------------------------------
+
+/**
+ * Public counts of a period (a month or the fiscal year), read from the
+ * fiscal-year model. Rendering contract as getStandardClinicSummary:
+ * `await io()` first, render the caller inside <Suspense>. A failure
+ * throws (nothing cached).
+ */
+export async function getEyeCounts(period: EyePeriod): Promise<EyeCounts> {
+  await io();
+  const range = fiscalYearRange(period.fiscalYear);
+  const today = todayIsoDate();
+  const end = today < range.end ? today : range.end;
+  const model = await loadEyeFy(period.fiscalYear, end, today > range.end);
+  return eyeCountsView(model, period);
+}
+
+/** Published value of a hierarchy for the period: one month, or the year. */
+function periodValue(h: SuppressedHierarchy, g: number | null): number | null {
+  return g === null ? h.total : h.groups[g];
+}
+
+/** Bucket values: the days of the month, or the months up to the period end. */
+function bucketValues(h: SuppressedHierarchy, g: number | null, monthCount: number): (number | null)[] {
+  return g === null ? h.groups.slice(0, monthCount) : h.leaves[g];
+}
+
+function eyeCountsView(model: EyeFyModel, period: EyePeriod): EyeCounts {
+  const g = period.month ? model.months.indexOf(period.month) : null;
+  if (g !== null && g < 0) throw new Error("month outside the fiscal year");
+  const monthCount = model.daysPerMonth.filter((n) => n > 0).length;
+  const keys =
+    g === null
+      ? model.months.slice(0, monthCount)
+      : Array.from({ length: model.daysPerMonth[g] }, (_, i) => `${period.month}-${String(i + 1).padStart(2, "0")}`);
+
+  const visits = bucketValues(model.visits, g, monthCount);
+  const pterygium = bucketValues(model.pterygium, g, monthCount);
+  const cataract = bucketValues(model.cataract, g, monthCount);
+  // a hidden cell is null and stays null; only a missing index becomes 0
+  const at = (xs: (number | null)[], i: number) => (xs[i] === undefined ? 0 : xs[i]);
+  const buckets: EyeBucket[] = keys.map((key, i) => ({
+    key,
+    visits: at(visits, i),
+    pterygium: at(pterygium, i),
+    cataract: at(cataract, i),
+  }));
+
+  // diagnoses of the period: the period's list; published value = the
+  // model cell; order: published values (desc) then hidden ones by code,
+  // so the position of a hidden row says nothing about its value
+  const codeIndex = new Map(model.dx.codes.map((c, i) => [c.code, i]));
+  const top = g === null ? model.dx.topYear : model.dx.topByMonth[g];
+  const rows = top.map((code) => {
+    const i = codeIndex.get(code)!;
+    const c = model.dx.codes[i];
+    return { i, row: { code, nameTh: c.nameTh, nameEn: c.nameEn, visits: periodValue(model.dx.series[i], g) } };
+  });
+  const order = (a: { row: EyeDxRow }, b: { row: EyeDxRow }) => {
+    const x = a.row.visits;
+    const y = b.row.visits;
+    if (x !== null && y !== null) return y - x || (a.row.code < b.row.code ? -1 : 1);
+    if (x === null && y === null) return a.row.code < b.row.code ? -1 : 1;
+    return x === null ? 1 : -1;
+  };
+  const trendCodes = new Set(top.slice(0, TREND_DX));
+  const sorted = [...rows].sort(order);
+  const trend = sorted.filter((r) => trendCodes.has(r.row.code));
+  const trendValues = trend.map((r) => bucketValues(model.dx.series[r.i], g, monthCount));
+
+  return {
     period,
-    granularity,
-    visits: sVisits.total,
-    persons: hideSmall(persons),
-    clinicDays,
-    pterygium: sPterygium.total,
-    cataract: sCataract.total,
-    wardAdmissions: hideSmall(admissions),
-    wardWithoutCode:
-      isSmallCell(withoutCode) || isSmallCell(admissions - withoutCode) ? null : withoutCode,
+    granularity: g === null ? "month" : "day",
+    visits: periodValue(model.visits, g),
+    persons: g === null ? model.persons.total : model.persons.groups[g],
+    clinicDays: g === null ? model.clinicDays.total : model.clinicDays.groups[g],
+    pterygium: periodValue(model.pterygium, g),
+    cataract: periodValue(model.cataract, g),
     buckets,
-    dx,
+    dx: sorted.map((r) => r.row),
     dxTrend: {
-      codes: trendCodes.map((code) => ({ code, name: dxName.get(code) ?? "" })),
-      rows: keys.map((key, i) => ({ key, values: suppressedTrend.map((s) => s[i]) })),
+      codes: trend.map((r) => ({ code: r.row.code, name: r.row.nameTh || r.row.nameEn })),
+      rows: keys.map((key, k) => ({ key, values: trendValues.map((v) => at(v, k)) })),
     },
     updatedAt: new Date().toISOString(),
   };
@@ -344,10 +472,12 @@ async function loadEyeFinance(fiscalYear: number, closed: boolean): Promise<EyeF
 
   const range = fiscalYearRange(fiscalYear);
   const params = eyeParams(range.start, range.end);
-  const [opdRows, wardRows] = await Promise.all([
+  const [opdRows, wardRows, codingRows] = await Promise.all([
     query<OpdRevenueRow>(EYE_OPD_REVENUE_SQL, params),
     query<WardRevenueRow>(EYE_WARD_REVENUE_SQL, params),
+    query<WardCodingRow>(EYE_WARD_CODING_SQL, params),
   ]);
+  const coding = new Map(codingRows.map((r) => [r.ym, r]));
 
   const months = new Map(range.months.map((m) => [m, emptyBucket(m)]));
   const days = new Map<string, EyeFinanceBucket>();
@@ -378,6 +508,11 @@ async function loadEyeFinance(fiscalYear: number, closed: boolean): Promise<EyeF
   return {
     fiscalYear,
     months: [...months.values()].map(finishBucket),
+    wardCoding: range.months.map((month) => ({
+      month,
+      admissions: num(coding.get(month)?.admissions),
+      withoutCode: num(coding.get(month)?.without_code),
+    })),
     days: [...days.values()].sort((a, b) => (a.key < b.key ? -1 : 1)).map(finishBucket),
     updatedAt: new Date().toISOString(),
   };

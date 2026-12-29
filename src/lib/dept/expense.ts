@@ -18,38 +18,70 @@ import {
  * migration 006), e.g. the ophthalmologist's monthly lump-sum wage.
  * Same database, gate, validation and audit as the ERP (src/lib/erp/*).
  *
- * Permissions (server-side only, roles re-read on every request by erpGate):
+ * Permissions, per department (server-side only; ERP roles re-read on
+ * every request by erpGate, the unit resolved on every check):
  *  - month totals (no names): any approved login (like /clinic revenue);
  *    read by the page itself, not through this permission.
- *  - lines with person names / individual amounts: canViewDeptExpenseDetail
- *    = web-app admin, erp_admin, finance or director.
- *  - create / edit / delete / copy: canEditDeptExpense = web-app admin,
- *    erp_admin or finance.
+ *  - lines with person names / individual amounts (view):
+ *      web-app admin, erp_admin, finance, director  -> every department
+ *      unit_head of the department's org_unit       -> that department
+ *  - create / edit / delete / copy (edit):
+ *      web-app admin, erp_admin, finance            -> every department
+ *      unit_head of the department's org_unit       -> that department
+ *    (director stays view-only). The department's org_unit is the ACTIVE
+ *    erp.org_unit whose code = registry `orgUnitCode` (eye: "EYE").
  * Every change writes erp.audit_log in the same transaction (entity
  * "dept_expense"; detail = changed field names, amounts, item, month,
  * version; person name / note only as present flags, see auditLine).
  */
 
-export function canViewDeptExpenseDetail(a: ErpActor): boolean {
-  return isErpAdmin(a) || a.roles.some((r) => r.role === "finance" || r.role === "director");
+export interface DeptAccess {
+  view: boolean;
+  edit: boolean;
 }
 
-export function canEditDeptExpense(a: ErpActor): boolean {
-  return isErpAdmin(a) || a.roles.some((r) => r.role === "finance");
+const globalEdit = (a: ErpActor) => isErpAdmin(a) || a.roles.some((r) => r.role === "finance");
+const globalView = (a: ErpActor) => globalEdit(a) || a.roles.some((r) => r.role === "director");
+
+/** Is the actor the unit_head of the department's (active) org_unit? */
+async function isDeptUnitHead(a: ErpActor, dept: string, tx?: Queryable): Promise<boolean> {
+  const code = findActiveDept(dept)?.orgUnitCode;
+  const unitIds = a.roles.flatMap((r) => (r.role === "unit_head" && r.orgUnitId !== null ? [r.orgUnitId] : []));
+  if (!code || unitIds.length === 0) return false;
+  const sql = `SELECT id FROM org_unit WHERE code = $1 AND active`;
+  const [row] = tx
+    ? await tx.query<{ id: number }>(sql, [code])
+    : await erpQuery<{ id: number }>(sql, [code]);
+  return row !== undefined && unitIds.includes(row.id);
 }
 
-export function requireDetail(a: ErpActor): void {
-  if (!canViewDeptExpenseDetail(a)) {
-    throw new ErpError(403, "ไม่มีสิทธิ์ดูรายจ่ายรายบุคคล (ต้องมีบทบาทการเงิน / ผู้บริหาร / ผู้ดูแล ERP)");
+export async function deptAccess(a: ErpActor, dept: string, tx?: Queryable): Promise<DeptAccess> {
+  if (globalEdit(a)) return { view: true, edit: true };
+  if (await isDeptUnitHead(a, dept, tx)) return { view: true, edit: true };
+  return { view: globalView(a), edit: false };
+}
+
+const NO_VIEW =
+  "ไม่มีสิทธิ์ดูรายจ่ายรายบุคคลของแผนกนี้ (ต้องเป็นหัวหน้าหน่วยงานของแผนก หรือมีบทบาทการเงิน / ผู้บริหาร / ผู้ดูแล ERP)";
+const NO_EDIT =
+  "ไม่มีสิทธิ์แก้ไขรายจ่ายของแผนกนี้ (ต้องเป็นหัวหน้าหน่วยงานของแผนก หรือมีบทบาทการเงิน / ผู้ดูแล ERP)";
+
+export async function requireDeptView(a: ErpActor, dept: string): Promise<DeptAccess> {
+  const access = await deptAccess(a, dept);
+  if (!access.view) throw new ErpError(403, NO_VIEW, "no_permission");
+  return access;
+}
+
+/** Cheap pre-check: no edit right in any department -> 403 before any lookup. */
+function requireSomeEdit(a: ErpActor): void {
+  if (!globalEdit(a) && !a.roles.some((r) => r.role === "unit_head")) {
+    throw new ErpError(403, NO_EDIT, "no_permission");
   }
 }
 
-export function requireEdit(a: ErpActor): void {
-  if (!canEditDeptExpense(a)) {
-    throw new ErpError(403, "ไม่มีสิทธิ์แก้ไขรายจ่าย (ต้องมีบทบาทการเงิน หรือผู้ดูแล ERP)");
-  }
+export async function requireDeptEdit(a: ErpActor, dept: string, tx?: Queryable): Promise<void> {
+  if (!(await deptAccess(a, dept, tx)).edit) throw new ErpError(403, NO_EDIT, "no_permission");
 }
-
 // --- parsing --------------------------------------------------------------------
 
 export function parseDept(value: unknown): string {
@@ -260,7 +292,7 @@ function replay(a: ErpActor, row: LineDb & { created_by: string }): DeptExpenseR
 
 /** Idempotent create (same idempotencyKey = the first row). */
 export async function createDeptExpense(a: ErpActor, input: CreateInput): Promise<DeptExpenseRow> {
-  requireEdit(a);
+  await requireDeptEdit(a, input.dept);
   const existing = await findByKey(input.idempotencyKey);
   if (existing) return replay(a, existing);
   try {
@@ -295,12 +327,14 @@ export async function createDeptExpense(a: ErpActor, input: CreateInput): Promis
   }
 }
 
-async function lockLine(tx: Queryable, id: number, version: number): Promise<LineDb> {
+async function lockLine(a: ErpActor, tx: Queryable, id: number, version: number): Promise<LineDb> {
   const [row] = await tx.query<LineDb>(
     `SELECT ${LINE_COLUMNS} FROM dept_expense WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,
     [id],
   );
   if (!row) throw new ErpError(404, "ไม่พบรายการ");
+  // permission of the line's department, before revealing its version
+  await requireDeptEdit(a, row.dept, tx);
   if (row.version !== version) {
     throw new ErpError(409, "รายการถูกแก้ไขโดยผู้อื่นแล้ว กรุณาโหลดหน้าใหม่", "stale");
   }
@@ -312,10 +346,10 @@ export async function updateDeptExpense(
   id: number,
   input: UpdateInput,
 ): Promise<DeptExpenseRow> {
-  requireEdit(a);
+  requireSomeEdit(a);
   try {
     return await withErpTransaction(async (tx) => {
-      const old = await lockLine(tx, id, input.version);
+      const old = await lockLine(a, tx, id, input.version);
       const [row] = await tx.query<LineDb>(
         `UPDATE dept_expense
             SET item = $2, person_name = $3, amount = $4::numeric, note = $5,
@@ -338,9 +372,9 @@ export async function updateDeptExpense(
 
 /** Soft delete (deleted_at / deleted_by); the row stays for history. */
 export async function deleteDeptExpense(a: ErpActor, id: number, version: number): Promise<void> {
-  requireEdit(a);
+  requireSomeEdit(a);
   await withErpTransaction(async (tx) => {
-    const old = await lockLine(tx, id, version);
+    const old = await lockLine(a, tx, id, version);
     await tx.query(
       `UPDATE dept_expense
           SET deleted_at = now(), deleted_by = $2, updated_at = now(), version = version + 1
@@ -357,7 +391,7 @@ export async function deleteDeptExpense(a: ErpActor, id: number, version: number
  * double click cannot duplicate. Returns the new lines.
  */
 export async function copyDeptExpenseMonth(a: ErpActor, input: CopyInput): Promise<DeptExpenseRow[]> {
-  requireEdit(a);
+  await requireDeptEdit(a, input.dept);
   try {
     return await withErpTransaction(async (tx) => {
       // Serialise copies of the same department (transaction-scoped lock).

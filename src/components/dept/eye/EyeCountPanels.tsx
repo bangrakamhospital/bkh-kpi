@@ -164,13 +164,11 @@ export function EyeDailyCharts({ c }: { c: EyeCounts }) {
 export function EyeDxTable({ c }: { c: EyeCounts }) {
   const columns: ClinicColumn<EyeDxRow>[] = [
     { header: "visit (ทุกตำแหน่ง)", cell: (r) => countText(r.visits) },
-    { header: "เป็นวินิจฉัยหลัก", cell: (r) => countText(r.pdxVisits) },
-    { header: "คน", cell: (r) => countText(r.persons) },
   ];
   return (
     <ClinicPanel
       title={`การวินิจฉัยที่พบบ่อย (${formatNumber(c.dx.length)} อันดับ)`}
-      note="รหัส ICD-10 ใน ovstdiag ของ visit คลินิกตา ทั้งวินิจฉัยหลักและรอง (ไม่รวมรหัสหัตถการ ICD-9-CM) เรียงตามจำนวน visit ที่มีรหัสนั้น คนนับไม่ซ้ำภายในรหัส"
+      note="รหัส ICD-10 ใน ovstdiag ของ visit คลินิกตา ทั้งวินิจฉัยหลักและรอง (ไม่รวมรหัสหัตถการ ICD-9-CM) นับ visit ที่มีรหัสนั้น เรียงตามจำนวน แถวที่ปกปิดอยู่ท้ายตารางเรียงตามรหัส"
     >
       <div className="mt-3">
         {c.dx.length === 0 ? (
@@ -198,14 +196,14 @@ export function EyeDxTable({ c }: { c: EyeCounts }) {
   );
 }
 
-/** Daily / monthly visits of the top principal diagnoses. */
+/** Daily / monthly visits of the first diagnoses of the table (same measure). */
 export function EyeDxTrendTable({ c }: { c: EyeCounts }) {
   const t = c.dxTrend;
   const rows = t.rows.filter((r) => r.values.some((v) => v !== 0));
   return (
     <ClinicPanel
-      title={`แนวโน้มวินิจฉัยหลัก ${formatNumber(t.codes.length)} อันดับแรก (${c.granularity === "day" ? "รายวัน" : "รายเดือน"})`}
-      note={`จำนวน visit ที่มีรหัสเป็นวินิจฉัยหลัก (diagtype 1) แสดงเฉพาะ${unit(c)}ที่มี visit ${SUPPRESSION_NOTE}`}
+      title={`แนวโน้มการวินิจฉัย ${formatNumber(t.codes.length)} อันดับแรก (${c.granularity === "day" ? "รายวัน" : "รายเดือน"})`}
+      note={`จำนวน visit ที่มีรหัสนั้น (ทุกตำแหน่ง เหมือนตารางด้านบน) แสดงเฉพาะ${unit(c)}ที่มี visit ${SUPPRESSION_NOTE}`}
     >
       <div className="mt-3 overflow-x-auto">
         {t.codes.length === 0 || rows.length === 0 ? (

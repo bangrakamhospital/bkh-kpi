@@ -51,13 +51,7 @@ export async function EyeDashboard({
       {counts ? (
         <>
           <EyeCountCards c={counts} />
-          <p className="-mt-2 text-xs text-zinc-600 dark:text-zinc-400">
-            {SUPPRESSION_NOTE} หอผู้ป่วยตา: รับไว้ในช่วงนี้{" "}
-            {counts.wardAdmissions === null ? "ปกปิด" : counts.wardAdmissions.toLocaleString("th-TH")} ราย
-            {" "}ยังไม่มีรหัสผ่าตัดต้อเนื้อ/ต้อกระจก{" "}
-            {counts.wardWithoutCode === null ? "ปกปิด" : counts.wardWithoutCode.toLocaleString("th-TH")} ราย
-            (รอลงรหัสหรือผ่าตัดอื่น ตัวเลขผ่าตัดช่วงล่าสุดอาจเพิ่มขึ้นหลังลงรหัส)
-          </p>
+          <p className="-mt-2 text-xs text-zinc-600 dark:text-zinc-400">{SUPPRESSION_NOTE}</p>
           <EyeDailyCharts c={counts} />
           <div className="space-y-4">
             <EyeDxTable c={counts} />
