@@ -32,11 +32,13 @@ import {
   theadCls,
 } from "@/components/erp/ui";
 import { formatThaiMonthShort } from "@/components/kpi/format";
+import { periodClass } from "@/components/kpi/overview/table-styles";
 import {
   DEPT_EXPENSE_LIMITS,
   type DeptExpenseListResponse,
   type DeptExpenseRow,
 } from "@/lib/dept/expense-types";
+import { entryPeriodLabel, monthLabel } from "./period";
 
 /** "YYYY-MM" of the month before. */
 function previousMonth(month: string): string {
@@ -236,9 +238,10 @@ export function ExpenseManager({
   return (
     <section aria-label="รายจ่ายรายบุคคล" className={`${cardCls} space-y-3`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <SectionTitle icon={Receipt}>
-          รายจ่ายที่กรอก {selectedMonth ? `เดือน ${formatThaiMonthShort(selectedMonth)}` : `ปีงบประมาณ ${fiscalYear}`}
-        </SectionTitle>
+        <div>
+          <SectionTitle icon={Receipt}>รายจ่ายที่กรอก</SectionTitle>
+          <p className={periodClass}>{entryPeriodLabel(fiscalYear, selectedMonth)}</p>
+        </div>
         {data.canEdit && (
           <div className="flex flex-wrap gap-2">
             {copyTarget && (
@@ -250,7 +253,7 @@ export function ExpenseManager({
                 title="ค่าจ้างเหมารายเดือนซ้ำทุกเดือน: คัดลอกทุกรายการของเดือนก่อนมาเดือนนี้ (เฉพาะเดือนที่ยังไม่มีรายการ)"
               >
                 <BusyIcon busy={busy === "copy"} icon={Copy} />
-                คัดลอกจาก {formatThaiMonthShort(copySource)} มา {formatThaiMonthShort(copyTarget)}
+                คัดลอกจาก {monthLabel(copySource)} มา {monthLabel(copyTarget)}
               </button>
             )}
             <button

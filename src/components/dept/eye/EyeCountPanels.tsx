@@ -16,6 +16,7 @@ import {
 } from "@/components/kpi/overview/table-styles";
 import type { EyeCounts, EyeDxRow } from "@/lib/kpi/dept-eye-types";
 import { countText, SUPPRESSION_NOTE } from "../format";
+import { periodLabel } from "../period";
 import { StackedBars } from "../StackedBars";
 import { bucketLabel, bucketTitle } from "./buckets";
 
@@ -23,10 +24,12 @@ const unit = (c: EyeCounts) => (c.granularity === "day" ? "วัน" : "เด�
 
 /** Headline counts (public). */
 export function EyeCountCards({ c }: { c: EyeCounts }) {
+  const period = periodLabel(c.period);
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <StatCard
         title="ยอดตรวจ (visit)"
+        period={period}
         value={countText(c.visits)}
         sub={`เปิดคลินิก ${formatNumber(c.clinicDays)} วัน`}
         Icon={Stethoscope}
@@ -34,6 +37,7 @@ export function EyeCountCards({ c }: { c: EyeCounts }) {
       />
       <StatCard
         title="ผู้ป่วย (คน ไม่ซ้ำ)"
+        period={period}
         value={countText(c.persons)}
         sub="นับคนไม่ซ้ำในช่วงที่เลือก"
         Icon={Users}
@@ -41,6 +45,7 @@ export function EyeCountCards({ c }: { c: EyeCounts }) {
       />
       <StatCard
         title="ผ่าตัดต้อเนื้อ (ครั้ง)"
+        period={period}
         value={countText(c.pterygium)}
         sub="ICD-9-CM 11.3x ตามวันผ่าตัด"
         Icon={Scissors}
@@ -48,6 +53,7 @@ export function EyeCountCards({ c }: { c: EyeCounts }) {
       />
       <StatCard
         title="ผ่าตัดต้อกระจก (ครั้ง)"
+        period={period}
         value={countText(c.cataract)}
         sub="ICD-9-CM 13.1x–13.6x ตามวันผ่าตัด"
         Icon={CalendarCheck}
@@ -93,10 +99,12 @@ export function EyeDailyCharts({ c }: { c: EyeCounts }) {
   const labels = c.buckets.map((b) => bucketLabel(b.key));
   const titles = c.buckets.map((b) => bucketTitle(b.key));
   const per = c.granularity === "day" ? "รายวัน" : "รายเดือน";
+  const period = periodLabel(c.period);
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <ChartCard
         title={`ยอดตรวจ${per}`}
+        period={period}
         badge={`รวม ${countText(c.visits)} visit`}
         chart={
           <>
@@ -121,6 +129,7 @@ export function EyeDailyCharts({ c }: { c: EyeCounts }) {
       />
       <ChartCard
         title={`จำนวนผ่าตัด${per}`}
+        period={period}
         badge={`ต้อเนื้อ ${countText(c.pterygium)} · ต้อกระจก ${countText(c.cataract)}`}
         chart={
           <>
@@ -168,6 +177,7 @@ export function EyeDxTable({ c }: { c: EyeCounts }) {
   return (
     <ClinicPanel
       title={`การวินิจฉัยที่พบบ่อย (${formatNumber(c.dx.length)} อันดับ)`}
+      period={periodLabel(c.period)}
       note="รหัส ICD-10 ใน ovstdiag ของ visit คลินิกตา ทั้งวินิจฉัยหลักและรอง (ไม่รวมรหัสหัตถการ ICD-9-CM) นับ visit ที่มีรหัสนั้น เรียงตามจำนวน แถวที่ปกปิดอยู่ท้ายตารางเรียงตามรหัส"
     >
       <div className="mt-3">
@@ -203,6 +213,7 @@ export function EyeDxTrendTable({ c }: { c: EyeCounts }) {
   return (
     <ClinicPanel
       title={`แนวโน้มการวินิจฉัย ${formatNumber(t.codes.length)} อันดับแรก (${c.granularity === "day" ? "รายวัน" : "รายเดือน"})`}
+      period={periodLabel(c.period)}
       note={`จำนวน visit ที่มีรหัสนั้น (ทุกตำแหน่ง เหมือนตารางด้านบน) แสดงเฉพาะ${unit(c)}ที่มี visit · ${SUPPRESSION_NOTE}`}
     >
       <div className="mt-3 overflow-x-auto">

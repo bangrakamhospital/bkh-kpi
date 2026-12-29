@@ -1,7 +1,10 @@
 import type { LucideIcon } from "lucide-react";
+import { periodClass } from "../overview/table-styles";
 
 export interface StatCardProps {
   title: string;
+  /** Date period the value covers. */
+  period?: string;
   value: string;
   sub: string;
   Icon: LucideIcon;
@@ -10,11 +13,14 @@ export interface StatCardProps {
 }
 
 /** Headline card of the /clinic/* pages (value at 16px, emphasis by weight). */
-export function StatCard({ title, value, sub, Icon, tone }: StatCardProps) {
+export function StatCard({ title, period, value, sub, Icon, tone }: StatCardProps) {
   return (
     <div className="min-w-0 rounded-xl border border-zinc-200 bg-surface p-4 shadow-sm dark:border-zinc-800">
       <div className="flex items-start justify-between gap-2">
-        <p className="text-sm font-medium text-zinc-600 dark:text-zinc-400">{title}</p>
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-zinc-600 dark:text-zinc-400">{title}</p>
+          {period && <p className={periodClass}>{period}</p>}
+        </div>
         <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${tone}`}>
           <Icon aria-hidden="true" className="h-5 w-5" />
         </span>
