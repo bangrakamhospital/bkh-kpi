@@ -130,3 +130,55 @@ export function suppressTambonTotals(
     district: hideDistrict ? null : total,
   };
 }
+
+export interface SuppressedSeries {
+  /** Same order as the input; null = suppressed (1-4, or its complement). */
+  values: (number | null)[];
+  /** Sum of the input; null = suppressed. */
+  total: number | null;
+}
+
+/**
+ * Small-cell suppression of a series of disjoint counts published with
+ * their total (e.g. visits or operations per day of a period). Same idea
+ * as suppressTambonTotals() rules 1-4 and 6, for a series without a base:
+ *  1. a value of 1-4 is hidden (0 stays visible);
+ *  2. when exactly one value is hidden, or every hidden value is the same
+ *     (n hidden values adding up to n or 4n would be recovered exactly),
+ *     the smallest other NON-ZERO value is hidden too (ties: the earlier
+ *     one), so the hidden values cannot be recovered by subtraction; when
+ *     there is none, or that value ties with a published one, the total
+ *     is hidden instead / as well;
+ *  3. a total of 1-4 is hidden.
+ * Throws on a value that is not a non-negative integer (fails closed).
+ */
+export function suppressSeries(values: readonly number[]): SuppressedSeries {
+  for (const n of values) {
+    if (!Number.isInteger(n) || n < 0) throw new RangeError("invalid count");
+  }
+  const total = values.reduce((a, b) => a + b, 0);
+  const hidden = new Set<number>();
+  values.forEach((n, i) => {
+    if (isSmallCell(n)) hidden.add(i);
+  });
+  let hideTotal = isSmallCell(total);
+  const sameValues = hidden.size > 1 && new Set([...hidden].map((i) => values[i])).size === 1;
+  if (hidden.size === 1 || sameValues) {
+    let next = -1;
+    values.forEach((n, i) => {
+      if (n > 0 && !hidden.has(i) && (next < 0 || n < values[next])) next = i;
+    });
+    if (next < 0) {
+      hideTotal = true;
+    } else {
+      hidden.add(next);
+      if (values.some((n, i) => i !== next && !hidden.has(i) && n === values[next])) {
+        hideTotal = true;
+      }
+    }
+  }
+  return {
+    values: values.map((n, i) => (hidden.has(i) ? null : n)),
+    total: hideTotal ? null : total,
+  };
+}

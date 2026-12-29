@@ -99,7 +99,7 @@ store_officer สร้าง --> submitted (ได้เลข AJ..., ยอด
 - ข้อมูลที่ขออยู่ใน `document_line` (`adjust_mode`, `adjust_delta`, `expected_qty`, `counted_qty`, lot) + `approval_step` (`finance|director`)
 - รับเข้า / ปรับยอด ส่ง `idempotencyKey` (UUID ต่อการกดส่ง) ส่งซ้ำ = ได้เอกสารเดิม ไม่รับ/ปรับซ้ำ
 
-## Schema (migration `001_erp_core.sql` + `002_adjust_approval_idempotency.sql` + `003_strategy_dataset.sql` + `004_strategy_files_baseline.sql`)
+## Schema (migration `001_erp_core.sql` + `002_adjust_approval_idempotency.sql` + `003_strategy_dataset.sql` + `004_strategy_files_baseline.sql`; 005 ดู `docs/kpi/phs-kpi-hospital.md`, 006 `dept_expense` รายจ่ายที่กรอกเองของ Dashboard แผนก ดู `docs/kpi/dept-eye.md`)
 
 | ตาราง | สาระสำคัญ |
 | --- | --- |

@@ -1,0 +1,89 @@
+/**
+ * Departments of "Dashboard แผนก" (/dept), in card order. Pure module (no
+ * server-only): read by the /dept card grid, the department pages and the
+ * expense API (a department slug is valid only when listed here).
+ *
+ * `href` set = the department has a dashboard (active card); null = shown
+ * as "ยังไม่มี Dashboard" without a link. To add a dashboard: build the
+ * page under /dept/<slug>, then set `href`.
+ */
+
+export type DeptIcon =
+  | "eye"
+  | "siren"
+  | "baby"
+  | "heart"
+  | "bed"
+  | "id-card";
+
+export interface DeptDef {
+  /** URL segment and the key of dept_expense.dept (^[a-z][a-z0-9-]{1,30}$). */
+  slug: string;
+  /** Card title (Thai). */
+  label: string;
+  /** One-line description (Thai). */
+  description: string;
+  icon: DeptIcon;
+  /** Dashboard page, or null when the department has none yet. */
+  href: string | null;
+  /** Default item of a new manual expense line (Thai). */
+  defaultExpenseItem?: string;
+}
+
+export const DEPARTMENTS: readonly DeptDef[] = [
+  {
+    slug: "eye",
+    label: "คลินิกตา",
+    description: "ยอดตรวจรายวัน วินิจฉัย ผ่าตัดต้อเนื้อ / ต้อกระจก รายได้และรายจ่ายของคลินิก",
+    icon: "eye",
+    href: "/dept/eye",
+    defaultExpenseItem: "ค่าจ้างจักษุแพทย์",
+  },
+  {
+    slug: "er",
+    label: "ห้องฉุกเฉิน (ER)",
+    description: "งานอุบัติเหตุและฉุกเฉิน",
+    icon: "siren",
+    href: null,
+  },
+  {
+    slug: "lr",
+    label: "ห้องคลอด (LR)",
+    description: "งานห้องคลอด",
+    icon: "baby",
+    href: null,
+  },
+  {
+    slug: "anc",
+    label: "คลินิกฝากครรภ์ (ANC)",
+    description: "งานฝากครรภ์",
+    icon: "heart",
+    href: null,
+  },
+  {
+    slug: "ipd",
+    label: "ผู้ป่วยใน (IPD)",
+    description: "งานหอผู้ป่วยใน",
+    icon: "bed",
+    href: null,
+  },
+  {
+    slug: "registry",
+    label: "ห้องบัตร",
+    description: "งานเวชระเบียนและห้องบัตร",
+    icon: "id-card",
+    href: null,
+  },
+];
+
+export const DEPT_HOME = "/dept";
+
+export function findDept(slug: string): DeptDef | undefined {
+  return DEPARTMENTS.find((d) => d.slug === slug);
+}
+
+/** Departments that have a dashboard (the only ones that may hold expense lines). */
+export function findActiveDept(slug: string): DeptDef | undefined {
+  const d = findDept(slug);
+  return d?.href ? d : undefined;
+}
