@@ -203,7 +203,7 @@ export function EyeDxTrendTable({ c }: { c: EyeCounts }) {
   return (
     <ClinicPanel
       title={`แนวโน้มการวินิจฉัย ${formatNumber(t.codes.length)} อันดับแรก (${c.granularity === "day" ? "รายวัน" : "รายเดือน"})`}
-      note={`จำนวน visit ที่มีรหัสนั้น (ทุกตำแหน่ง เหมือนตารางด้านบน) แสดงเฉพาะ${unit(c)}ที่มี visit ${SUPPRESSION_NOTE}`}
+      note={`จำนวน visit ที่มีรหัสนั้น (ทุกตำแหน่ง เหมือนตารางด้านบน) แสดงเฉพาะ${unit(c)}ที่มี visit · ${SUPPRESSION_NOTE}`}
     >
       <div className="mt-3 overflow-x-auto">
         {t.codes.length === 0 || rows.length === 0 ? (
