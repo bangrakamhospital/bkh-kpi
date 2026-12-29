@@ -192,6 +192,7 @@ export async function EyeFinanceSection({ period }: { period: EyePeriod }) {
         dept="eye"
         fiscalYear={period.fiscalYear}
         months={formMonths}
+        lastMonth={lastMonth}
         selectedMonth={period.month}
       />
     </div>

@@ -82,7 +82,11 @@ export function EyeFinanceCards({ t, period }: { t: FinanceTotals; period: EyePe
         title="รายจ่ายคลินิก (บาท)"
         period={expenseLabel}
         value={t.expenseBaht === null ? "-" : bahtText(t.expenseBaht)}
-        sub={t.expenseBaht === null ? "อ่านข้อมูลรายจ่ายไม่ได้" : "เฉพาะรายการที่กรอก เช่น ค่าจ้างจักษุแพทย์"}
+        sub={
+          t.expenseBaht === null
+            ? "อ่านข้อมูลรายจ่ายไม่ได้"
+            : "รายจ่ายเหมาทั้งเดือน เฉพาะรายการที่กรอก เช่น ค่าจ้างจักษุแพทย์ (ไม่รวมรายการเดือนล่วงหน้า)"
+        }
         Icon={Receipt}
         tone={ROSE}
       />
@@ -90,7 +94,11 @@ export function EyeFinanceCards({ t, period }: { t: FinanceTotals; period: EyePe
         title="สุทธิ (รายได้ − รายจ่าย) (บาท)"
         period={label}
         value={net === null ? "-" : bahtText(net)}
-        sub="ประมาณการจากค่ารักษาที่เรียกเก็บ ไม่ใช่เงินที่ได้รับจริง"
+        sub={
+          period.closed
+            ? "รายได้ของช่วงนี้ − รายจ่ายของเดือนในช่วงนี้ (ประมาณการจากค่ารักษาที่เรียกเก็บ ไม่ใช่เงินที่ได้รับจริง)"
+            : "รายได้ถึงวันที่มีข้อมูล − รายจ่ายเหมาทั้งเดือนของเดือนในช่วงนี้ (เดือนปัจจุบันยังไม่สิ้นสุด สุทธิจึงอาจต่ำกว่าเมื่อจบเดือน) ประมาณการจากค่ารักษาที่เรียกเก็บ"
+        }
         Icon={net !== null && net < 0 ? Calculator : Banknote}
         tone={TEAL}
       />

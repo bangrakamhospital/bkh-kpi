@@ -70,12 +70,19 @@ export function ExpenseManager({
   dept,
   fiscalYear,
   months,
+  lastMonth,
   selectedMonth,
 }: {
   dept: string;
   fiscalYear: number;
   /** Months of the fiscal year offered in the form ("YYYY-MM"). */
   months: string[];
+  /**
+   * Last month counted in the page totals (the period end: current month
+   * for the running year). Later months are "advance" lines: listed,
+   * marked, excluded from the total; never a copy target.
+   */
+  lastMonth: string;
   /** Month shown (null = the whole fiscal year). */
   selectedMonth: string | null;
 }) {
@@ -83,7 +90,7 @@ export function ExpenseManager({
   const url = `/api/dept/expenses?dept=${encodeURIComponent(dept)}&fy=${fiscalYear}`;
   const { data, loading, error, reload } = useErpGet<DeptExpenseListResponse>(url);
 
-  const defaultMonth = selectedMonth ?? months[months.length - 1] ?? "";
+  const defaultMonth = selectedMonth ?? lastMonth;
   const emptyDraft = (item: string): Draft => ({ month: defaultMonth, item, personName: "", amount: "", note: "" });
   const [draft, setDraft] = useState<Draft | null>(null);
   const [createKey, setCreateKey] = useState<string>(() => newIdempotencyKey());
@@ -109,8 +116,12 @@ export function ExpenseManager({
   if (!data) return null;
 
   const rows = selectedMonth ? data.rows.filter((r) => r.month === selectedMonth) : data.rows;
-  const total = rows.reduce((s, r) => s + r.amount, 0);
-  const copyTarget = selectedMonth ?? defaultMonth;
+  const isAdvance = (r: DeptExpenseRow) => r.month > lastMonth;
+  const advanceCount = rows.filter(isAdvance).length;
+  // same months as the expense card / monthly table: advance lines excluded
+  const total = rows.reduce((s, r) => s + (isAdvance(r) ? 0 : r.amount), 0);
+  // copy into the selected month, or the last counted month (never a future one)
+  const copyTarget = selectedMonth ?? lastMonth;
   const copySource = copyTarget ? previousMonth(copyTarget) : "";
 
   async function run(label: string, fn: () => Promise<void>) {
@@ -240,7 +251,7 @@ export function ExpenseManager({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <SectionTitle icon={Receipt}>รายจ่ายที่กรอก</SectionTitle>
-          <p className={periodClass}>{entryPeriodLabel(fiscalYear, selectedMonth)}</p>
+          <p className={periodClass}>{entryPeriodLabel(fiscalYear, selectedMonth, lastMonth)}</p>
         </div>
         {data.canEdit && (
           <div className="flex flex-wrap gap-2">
@@ -338,8 +349,15 @@ export function ExpenseManager({
                   </td>
                 </tr>
               ) : (
-                <tr key={r.id}>
-                  <td className={`${tdCls} whitespace-nowrap`}>{formatThaiMonthShort(r.month)}</td>
+                <tr key={r.id} className={isAdvance(r) ? "text-zinc-500 dark:text-zinc-400" : undefined}>
+                  <td className={`${tdCls} whitespace-nowrap`}>
+                    {formatThaiMonthShort(r.month)}
+                    {isAdvance(r) && (
+                      <span className="ml-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
+                        ล่วงหน้า
+                      </span>
+                    )}
+                  </td>
                   <td className={tdCls}>{r.item}</td>
                   <td className={tdCls}>{r.personName || "-"}</td>
                   <td className={`${tdCls} text-right tabular-nums`}>{fmtMoney(r.amount)}</td>
@@ -387,7 +405,7 @@ export function ExpenseManager({
           {rows.length > 0 && (
             <tfoot>
               <tr className="border-t-2 border-zinc-300 bg-zinc-50 font-semibold dark:border-zinc-700 dark:bg-zinc-900">
-                <td className={tdCls} colSpan={3}>รวม</td>
+                <td className={tdCls} colSpan={3}>รวม{advanceCount > 0 ? " (ไม่รวมรายการล่วงหน้า)" : ""}</td>
                 <td className={`${tdCls} text-right tabular-nums`}>{fmtMoney(total)}</td>
                 <td className={tdCls} colSpan={colSpan - 4} />
               </tr>
@@ -395,6 +413,12 @@ export function ExpenseManager({
           )}
         </table>
       </div>
+      {advanceCount > 0 && (
+        <p className="text-xs text-zinc-600 dark:text-zinc-400">
+          รายการเดือนล่วงหน้า {advanceCount} รายการ (หลัง {monthLabel(lastMonth)}) แสดงไว้เพื่อแก้ไขได้ แต่ไม่รวมในยอดรวม
+          รายจ่าย และสุทธิของหน้านี้ จนกว่าจะถึงเดือนนั้น
+        </p>
+      )}
     </section>
   );
 }
