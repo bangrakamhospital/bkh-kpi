@@ -5,7 +5,7 @@ import { ErpDbError, erpQuery, withErpTransaction, type Queryable } from "@/lib/
 import { ErpError, isErpAdmin, type ErpActor } from "@/lib/erp/gate";
 import { asObject, bad, decimal, text } from "@/lib/erp/validate";
 import { parseIdempotencyKey } from "@/lib/erp/idempotency";
-import { fiscalYearRange } from "@/lib/kpi/fiscal-year";
+import { fiscalYearRange, todayIsoDate } from "@/lib/kpi/fiscal-year";
 import { findActiveDept } from "./registry";
 import {
   DEPT_EXPENSE_LIMITS,
@@ -162,7 +162,12 @@ export interface CopyInput {
   toMonth: string;
 }
 
-export function parseCopyBody(raw: unknown): CopyInput {
+/**
+ * Copy is for the monthly lump sum when a month has started: both months
+ * must be the current month (Asia/Bangkok) or earlier. Never allowed into
+ * a future month (advance lines are added one by one with the form).
+ */
+export function parseCopyBody(raw: unknown, today = todayIsoDate()): CopyInput {
   const body = asObject(raw, ["dept", "fromMonth", "toMonth"]);
   const input = {
     dept: parseDept(body.dept),
@@ -170,6 +175,10 @@ export function parseCopyBody(raw: unknown): CopyInput {
     toMonth: parseMonth(body.toMonth, "เดือนปลายทาง"),
   };
   if (input.fromMonth === input.toMonth) bad("เดือนต้นทางและปลายทางต้องต่างกัน");
+  const thisMonth = today.slice(0, 7);
+  if (input.toMonth > thisMonth || input.fromMonth > thisMonth) {
+    bad("คัดลอกได้เฉพาะเดือนปัจจุบันหรือเดือนที่ผ่านมา (รายการเดือนล่วงหน้าให้เพิ่มทีละรายการ)");
+  }
   return input;
 }
 

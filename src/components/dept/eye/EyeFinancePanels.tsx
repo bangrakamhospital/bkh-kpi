@@ -13,8 +13,9 @@ import {
   thRightClass,
   trClass,
 } from "@/components/kpi/overview/table-styles";
-import type { EyeFinanceBucket, EyeWardMoney, EyeWardType } from "@/lib/kpi/dept-eye-types";
+import type { EyeFinanceBucket, EyePeriod, EyeWardMoney, EyeWardType } from "@/lib/kpi/dept-eye-types";
 import { bahtText } from "../format";
+import { entryPeriodLabel, fiscalYearToDateLabel, periodLabel } from "../period";
 import { StackedBars } from "../StackedBars";
 import { bucketLabel, bucketTitle } from "./buckets";
 
@@ -36,7 +37,10 @@ export interface FinanceTotals {
 }
 
 /** Headline money of the selected period (login only). */
-export function EyeFinanceCards({ t, periodLabel }: { t: FinanceTotals; periodLabel: string }) {
+export function EyeFinanceCards({ t, period }: { t: FinanceTotals; period: EyePeriod }) {
+  const label = periodLabel(period);
+  // expenses are entered per month, so they are not cut at the data date
+  const expenseLabel = entryPeriodLabel(period.fiscalYear, period.month, period.end.slice(0, 7));
   const net = t.expenseBaht === null ? null : t.revenueBaht - t.expenseBaht;
   const perCase = (w: EyeWardMoney) =>
     w.admissions > 0 ? `${formatNumber(w.admissions)} ราย · เฉลี่ย ${bahtText(w.baht / w.admissions)} บาท/ราย` : "ไม่มีรายการ";
@@ -44,6 +48,7 @@ export function EyeFinanceCards({ t, periodLabel }: { t: FinanceTotals; periodLa
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       <StatCard
         title="รายได้ OPD คลินิกตา (บาท)"
+        period={label}
         value={bahtText(t.opdBaht)}
         sub="ค่ารักษาของ visit คลินิกตา (เหมือนหน้าประมาณการรายได้แยกคลินิก)"
         Icon={Stethoscope}
@@ -51,6 +56,7 @@ export function EyeFinanceCards({ t, periodLabel }: { t: FinanceTotals; periodLa
       />
       <StatCard
         title="รายได้ผ่าตัดต้อกระจก (บาท)"
+        period={label}
         value={bahtText(t.ward.CATARACT.baht)}
         sub={perCase(t.ward.CATARACT)}
         Icon={Scissors}
@@ -58,6 +64,7 @@ export function EyeFinanceCards({ t, periodLabel }: { t: FinanceTotals; periodLa
       />
       <StatCard
         title="รายได้ผ่าตัดต้อเนื้อ (บาท)"
+        period={label}
         value={bahtText(t.ward.PTERYGIUM.baht)}
         sub={perCase(t.ward.PTERYGIUM)}
         Icon={Scissors}
@@ -65,22 +72,33 @@ export function EyeFinanceCards({ t, periodLabel }: { t: FinanceTotals; periodLa
       />
       <StatCard
         title="รายได้รวมคลินิก (บาท)"
+        period={label}
         value={bahtText(t.revenueBaht)}
-        sub={`OPD + หอผู้ป่วยตาทั้งหมด (รวมอื่นๆ ${bahtText(t.ward.OTHER.baht)} บาท) ${periodLabel}`}
+        sub={`OPD + หอผู้ป่วยตาทั้งหมด (รวมอื่นๆ ${bahtText(t.ward.OTHER.baht)} บาท)`}
         Icon={HandCoins}
         tone={STAT_TONES.emerald}
       />
       <StatCard
         title="รายจ่ายคลินิก (บาท)"
+        period={expenseLabel}
         value={t.expenseBaht === null ? "-" : bahtText(t.expenseBaht)}
-        sub={t.expenseBaht === null ? "อ่านข้อมูลรายจ่ายไม่ได้" : "เฉพาะรายการที่กรอก เช่น ค่าจ้างจักษุแพทย์"}
+        sub={
+          t.expenseBaht === null
+            ? "อ่านข้อมูลรายจ่ายไม่ได้"
+            : "รายจ่ายเหมาทั้งเดือน เฉพาะรายการที่กรอก เช่น ค่าจ้างจักษุแพทย์ (ไม่รวมรายการเดือนล่วงหน้า)"
+        }
         Icon={Receipt}
         tone={ROSE}
       />
       <StatCard
         title="สุทธิ (รายได้ − รายจ่าย) (บาท)"
+        period={label}
         value={net === null ? "-" : bahtText(net)}
-        sub="ประมาณการจากค่ารักษาที่เรียกเก็บ ไม่ใช่เงินที่ได้รับจริง"
+        sub={
+          period.closed
+            ? "รายได้ของช่วงนี้ − รายจ่ายของเดือนในช่วงนี้ (ประมาณการจากค่ารักษาที่เรียกเก็บ ไม่ใช่เงินที่ได้รับจริง)"
+            : "รายได้ถึงวันที่มีข้อมูล − รายจ่ายเหมาทั้งเดือนของเดือนในช่วงนี้ (เดือนปัจจุบันยังไม่สิ้นสุด สุทธิจึงอาจต่ำกว่าเมื่อจบเดือน) ประมาณการจากค่ารักษาที่เรียกเก็บ"
+        }
         Icon={net !== null && net < 0 ? Calculator : Banknote}
         tone={TEAL}
       />
@@ -92,9 +110,11 @@ export function EyeFinanceCards({ t, periodLabel }: { t: FinanceTotals; periodLa
 export function EyeSurgeryRevenueChart({
   buckets,
   granularity,
+  period,
 }: {
   buckets: EyeFinanceBucket[];
   granularity: "day" | "month";
+  period: EyePeriod;
 }) {
   const per = granularity === "day" ? "รายวัน" : "รายเดือน";
   const types: EyeWardType[] = ["CATARACT", "PTERYGIUM", "OTHER"];
@@ -131,6 +151,7 @@ export function EyeSurgeryRevenueChart({
   return (
     <ChartCard
       title={`รายได้จากผ่าตัด${per} แยกต้อกระจก / ต้อเนื้อ`}
+      period={periodLabel(period)}
       chart={
         <>
           <p className="mb-2 text-xs text-zinc-600 dark:text-zinc-400">
@@ -155,7 +176,13 @@ export function EyeSurgeryRevenueChart({
 }
 
 /** Surgery revenue of the period by income group and admission type. */
-export function EyeSurgeryBreakdown({ ward }: { ward: Record<EyeWardType, EyeWardMoney> }) {
+export function EyeSurgeryBreakdown({
+  ward,
+  period,
+}: {
+  ward: Record<EyeWardType, EyeWardMoney>;
+  period: EyePeriod;
+}) {
   type Row = EyeWardMoney;
   const columns: ClinicColumn<Row>[] = [
     { header: "ราย", cell: (r) => formatNumber(r.admissions) },
@@ -186,6 +213,7 @@ export function EyeSurgeryBreakdown({ ward }: { ward: Record<EyeWardType, EyeWar
   return (
     <ClinicPanel
       title="รายได้จากผ่าตัด แยกหมวดค่ารักษา (บาท)"
+      period={periodLabel(period)}
       note="หมวดตาม an_stat (หมวดค่ารักษา income_group): หัตถการ/วิสัญญี inc06, อวัยวะเทียม/อุปกรณ์ inc08 (เลนส์แก้วตาเทียม), ยา inc12, ค่าห้อง inc16 ประเภท: มีรหัสต้อกระจก = ต้อกระจก (แม้มีรหัสต้อเนื้อด้วย), มีเฉพาะต้อเนื้อ = ต้อเนื้อ, ไม่มีทั้งสอง = อื่นๆ / ยังไม่ลงรหัส"
     >
       <div className="mt-3">
@@ -212,7 +240,7 @@ export interface MonthMoneyRow {
 }
 
 /** Revenue vs expense per month of the fiscal year (login only). */
-export function EyeMonthFinanceTable({ rows, fiscalYear }: { rows: MonthMoneyRow[]; fiscalYear: number }) {
+export function EyeMonthFinanceTable({ rows, period }: { rows: MonthMoneyRow[]; period: EyePeriod }) {
   const money = (n: number | null) => (n === null ? "-" : bahtText(n));
   const columns: ClinicColumn<MonthMoneyRow>[] = [
     { header: "OPD คลินิก", cell: (r) => money(r.opdBaht) },
@@ -244,7 +272,8 @@ export function EyeMonthFinanceTable({ rows, fiscalYear }: { rows: MonthMoneyRow
   );
   return (
     <ClinicPanel
-      title={`รายได้เทียบรายจ่ายรายเดือน ปีงบประมาณ ${fiscalYear} (บาท)`}
+      title="รายได้เทียบรายจ่ายรายเดือน (บาท)"
+      period={fiscalYearToDateLabel(period)}
       note="รายได้ = ค่ารักษาที่เรียกเก็บ: OPD ตามวันที่มารับบริการ, หอผู้ป่วยตาตามวันจำหน่าย ไม่นับซ้ำ (visit ที่ admit มีเฉพาะรายการ OPD) รายจ่าย = ผลรวมรายการที่กรอกในเดือนนั้น"
     >
       <div className="mt-3">

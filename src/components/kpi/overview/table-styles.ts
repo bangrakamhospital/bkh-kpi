@@ -17,3 +17,6 @@ export const mutedClass = "text-zinc-600 dark:text-zinc-400";
 /** Secondary button in a toolbar (text-xs, same height as the range picker controls). */
 export const toolbarButtonClass =
   "inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-300 bg-surface px-3 py-1.5 text-xs font-medium hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:opacity-60 dark:border-zinc-700 dark:hover:bg-brand-900/40";
+
+/** Date period line under a card / panel heading. */
+export const periodClass = "mt-0.5 text-xs font-medium text-brand-800 dark:text-brand-200";
