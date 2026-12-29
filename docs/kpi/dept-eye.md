@@ -124,3 +124,17 @@
 | `PATCH /api/dept/expenses/{id}` body `{ item, personName?, amount, note?, version }` | 200 `{ row }` |
 | `DELETE /api/dept/expenses/{id}` body `{ version }` | 200 `{ ok: true }` |
 | `POST /api/dept/expenses/copy` body `{ dept, fromMonth, toMonth }` | 201 `{ rows }` |
+
+## Export Excel (`GET /api/dept/eye/export?fy=2570&m=2026-11` หรือ `m=all`)
+
+ปุ่ม "Export Excel" ในแถบเลือกช่วงเวลา ดาวน์โหลดไฟล์ของช่วงที่เลือก ชื่อไฟล์ `eye-clinic_2569-11.xlsx` (เดือน, ปี พ.ศ.) หรือ `eye-clinic_FY2570.xlsx` (ทั้งปีงบ)
+
+ไฟล์ไม่แสดงมากกว่าที่หน้าเว็บแสดงให้ผู้ใช้คนเดียวกัน: route handler เรียก loader และตรวจสิทธิ์ชุดเดียวกับหน้าเว็บอีกครั้งฝั่ง server (`src/app/api/dept/eye/export/route.ts`, workbook ใน `src/lib/kpi/dept-eye-excel.ts`, ตัวเลขการเงินจาก `buildEyeFinanceView` ใน `src/lib/kpi/dept-eye-finance-view.ts` ที่หน้าเว็บใช้)
+
+| ผู้ใช้ | แผ่นงาน |
+| --- | --- |
+| ทุกคน (ไม่ต้องเข้าสู่ระบบ) | สรุป, ยอดตรวจรายวัน (ทั้งปี: รายเดือน), วินิจฉัย, แนวโน้มวินิจฉัย ค่าที่ปกปิดเขียนเป็น "ปกปิด" (ค่าจริงไม่ออกจาก loader) |
+| เข้าสู่ระบบและได้รับอนุมัติ | + การ์ดการเงินในสรุป, รายได้ (ตามประเภท หมวดค่ารักษา และรายได้ผ่าตัดรายวัน/รายเดือน), รายได้-รายจ่ายรายเดือน (รายจ่ายเป็นยอดรวมรายเดือน) |
+| สิทธิ์ดูรายการรายบุคคลของแผนก (ตามตารางสิทธิ์ด้านบน) | + รายจ่ายรายบุคคล (เดือนที่เลือก หรือทั้งปีงบ รายการล่วงหน้ามีป้ายและไม่รวมในยอด) |
+
+ทุกแผ่นงานมีแถวหัวเรื่อง แถวช่วงเวลา + เวลาออกรายงาน และแถวนิยาม/หมายเหตุ ค่าตอบกลับเป็น `Cache-Control: private, no-store` เสมอ การ export ที่มีข้อมูลการเงินบันทึก audit (`action=export`, `code=dept-eye:finance` หรือ `dept-eye:finance+expense-lines`, ปีงบ, เดือน, จำนวนแถว ไม่มีชื่อบุคคล) rate limit 120 ครั้ง/นาที ต่อผู้ใช้หรือ IP

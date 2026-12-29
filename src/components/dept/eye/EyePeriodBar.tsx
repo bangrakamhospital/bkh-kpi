@@ -5,6 +5,7 @@ import { formatThaiDate, formatThaiMonthShort } from "@/components/kpi/format";
 import { EYE_MIN_FISCAL_YEAR } from "@/lib/kpi/dept-eye";
 import type { EyePeriod } from "@/lib/kpi/dept-eye-types";
 import { fiscalYearRange } from "@/lib/kpi/fiscal-year";
+import { EyeExcelButton } from "./EyeExcelButton";
 
 export const EYE_PATH = "/dept/eye";
 
@@ -43,13 +44,16 @@ export function EyePeriodBar({
             {period.closed ? "" : " (ถึงวันนี้)"}
           </span>
         </div>
-        <div className="max-w-full overflow-x-auto">
-          <FiscalYearSelect
-            fiscalYear={period.fiscalYear}
-            minYear={EYE_MIN_FISCAL_YEAR}
-            maxYear={maxYear}
-            buildHref={(fy) => `${EYE_PATH}?fy=${fy}`}
-          />
+        <div className="flex max-w-full flex-wrap items-center gap-2">
+          <div className="max-w-full overflow-x-auto">
+            <FiscalYearSelect
+              fiscalYear={period.fiscalYear}
+              minYear={EYE_MIN_FISCAL_YEAR}
+              maxYear={maxYear}
+              buildHref={(fy) => `${EYE_PATH}?fy=${fy}`}
+            />
+          </div>
+          <EyeExcelButton fiscalYear={period.fiscalYear} month={period.month} />
         </div>
       </div>
       <nav aria-label="เลือกเดือน" className="flex flex-wrap gap-1.5">

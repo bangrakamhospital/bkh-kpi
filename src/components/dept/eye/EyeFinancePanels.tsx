@@ -13,28 +13,24 @@ import {
   thRightClass,
   trClass,
 } from "@/components/kpi/overview/table-styles";
+import {
+  type FinanceTotals,
+  type MonthMoneyRow,
+  sumMonthRows,
+  sumWardTypes,
+  WARD_LABELS,
+} from "@/lib/kpi/dept-eye-finance-view";
 import type { EyeFinanceBucket, EyePeriod, EyeWardMoney, EyeWardType } from "@/lib/kpi/dept-eye-types";
 import { bahtText } from "../format";
 import { entryPeriodLabel, fiscalYearToDateLabel, periodLabel } from "../period";
 import { StackedBars } from "../StackedBars";
 import { bucketLabel, bucketTitle } from "./buckets";
 
-export const WARD_LABELS: Record<EyeWardType, string> = {
-  CATARACT: "ผ่าตัดต้อกระจก",
-  PTERYGIUM: "ผ่าตัดต้อเนื้อ",
-  OTHER: "หอผู้ป่วยตา อื่นๆ / ยังไม่ลงรหัส",
-};
+export { WARD_LABELS };
+export type { FinanceTotals, MonthMoneyRow };
 
 const ROSE = "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300";
 const TEAL = "bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300";
-
-export interface FinanceTotals {
-  opdBaht: number;
-  ward: Record<EyeWardType, EyeWardMoney>;
-  revenueBaht: number;
-  /** null = expenses not available (ERP database not configured / error). */
-  expenseBaht: number | null;
-}
 
 /** Headline money of the selected period (login only). */
 export function EyeFinanceCards({ t, period }: { t: FinanceTotals; period: EyePeriod }) {
@@ -195,21 +191,7 @@ export function EyeSurgeryBreakdown({
     { header: "เฉลี่ย/ราย", cell: (r) => (r.admissions > 0 ? bahtText(r.baht / r.admissions) : "-") },
   ];
   const types: EyeWardType[] = ["CATARACT", "PTERYGIUM", "OTHER"];
-  const sum = types.reduce<Row>(
-    (a, t) => {
-      const w = ward[t];
-      return {
-        admissions: a.admissions + w.admissions,
-        baht: a.baht + w.baht,
-        procedureBaht: a.procedureBaht + w.procedureBaht,
-        deviceBaht: a.deviceBaht + w.deviceBaht,
-        drugBaht: a.drugBaht + w.drugBaht,
-        roomBaht: a.roomBaht + w.roomBaht,
-        otherBaht: a.otherBaht + w.otherBaht,
-      };
-    },
-    { admissions: 0, baht: 0, procedureBaht: 0, deviceBaht: 0, drugBaht: 0, roomBaht: 0, otherBaht: 0 },
-  );
+  const sum = sumWardTypes(ward);
   return (
     <ClinicPanel
       title="รายได้จากผ่าตัด แยกหมวดค่ารักษา (บาท)"
@@ -227,16 +209,6 @@ export function EyeSurgeryBreakdown({
       </div>
     </ClinicPanel>
   );
-}
-
-export interface MonthMoneyRow {
-  month: string;
-  opdBaht: number;
-  cataractBaht: number;
-  pterygiumBaht: number;
-  otherWardBaht: number;
-  revenueBaht: number;
-  expenseBaht: number | null;
 }
 
 /** Revenue vs expense per month of the fiscal year (login only). */
@@ -258,18 +230,7 @@ export function EyeMonthFinanceTable({ rows, period }: { rows: MonthMoneyRow[]; 
           : "font-semibold",
     },
   ];
-  const total = rows.reduce<MonthMoneyRow>(
-    (a, r) => ({
-      month: "",
-      opdBaht: a.opdBaht + r.opdBaht,
-      cataractBaht: a.cataractBaht + r.cataractBaht,
-      pterygiumBaht: a.pterygiumBaht + r.pterygiumBaht,
-      otherWardBaht: a.otherWardBaht + r.otherWardBaht,
-      revenueBaht: a.revenueBaht + r.revenueBaht,
-      expenseBaht: a.expenseBaht === null || r.expenseBaht === null ? null : a.expenseBaht + r.expenseBaht,
-    }),
-    { month: "", opdBaht: 0, cataractBaht: 0, pterygiumBaht: 0, otherWardBaht: 0, revenueBaht: 0, expenseBaht: 0 },
-  );
+  const total = sumMonthRows(rows);
   return (
     <ClinicPanel
       title="รายได้เทียบรายจ่ายรายเดือน (บาท)"
