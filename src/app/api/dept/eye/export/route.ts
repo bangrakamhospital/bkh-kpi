@@ -9,7 +9,7 @@ import { deptAccess, deptExpenseMonthTotals, listDeptExpenses } from "@/lib/dept
 import type { DeptExpenseMonthTotal, DeptExpenseRow } from "@/lib/dept/expense-types";
 import { isErpConfigured } from "@/lib/erp/db";
 import { erpGate } from "@/lib/erp/gate";
-import { getEyeCounts, getEyeFinance, resolveEyePeriod } from "@/lib/kpi/dept-eye";
+import { getEyeCounts, getEyeDailyOps, getEyeFinance, resolveEyePeriod } from "@/lib/kpi/dept-eye";
 import { buildEyeWorkbook, eyeExcelFileName } from "@/lib/kpi/dept-eye-excel";
 import { buildEyeFinanceView, type EyeFinanceView } from "@/lib/kpi/dept-eye-finance-view";
 import type { EyePeriod } from "@/lib/kpi/dept-eye-types";
@@ -23,13 +23,15 @@ const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.s
  * GET /api/dept/eye/export?fy=2570&m=2026-11 (or m=all)
  * -> .xlsx of /dept/eye for the period, never more than the page shows to
  *    the same user (same loaders, same checks, re-done here server-side):
- *  - anyone: counts / diagnoses (getEyeCounts, already suppressed: "ปกปิด")
- *  - approved login (as EyeFinanceSection): + revenue, monthly revenue vs
- *    expense totals (buildEyeFinanceView)
+ *  - anyone: counts / diagnoses (getEyeCounts, already suppressed: "ปกปิด");
+ *    month view: no per-day operations at all
+ *  - approved login (as EyeDailyOpsSection / EyeFinanceSection): + exact
+ *    operations per day of the month (getEyeDailyOps), revenue, monthly
+ *    revenue vs expense totals (buildEyeFinanceView)
  *  - department view right (as GET /api/dept/expenses: erpGate +
  *    deptAccess("eye").view): + per-person expense lines
- * Always `private, no-store`. Exports with finance are audit-logged
- * (aggregate identifiers only). Rate limit 120/min per user or IP (429).
+ * Always `private, no-store`. Exports with finance or daily operations
+ * are audit-logged (aggregate identifiers only). Rate limit 120/min per user or IP (429).
  * Errors: JSON { error } 400 / 429 / 500.
  */
 export async function GET(request: NextRequest): Promise<Response> {
@@ -52,25 +54,33 @@ export async function GET(request: NextRequest): Promise<Response> {
 
   try {
     const counts = await getEyeCounts(period);
+    // Login only, loaded after the session check (never for anonymous).
+    const dailyOps = user && period.month ? await getEyeDailyOps(period) : null;
     const finance = user ? await loadFinance(period) : null;
     const expenseLines = user && finance ? await loadExpenseLines(request, period) : null;
     const buffer = await buildEyeWorkbook({
       period,
       counts,
+      dailyOps,
       finance,
       expenseLines,
       generatedAt: new Date(),
     });
-    if (user && finance) {
+    if (user && (finance || dailyOps)) {
+      const parts = [finance && "finance", dailyOps && "daily-ops", expenseLines && "expense-lines"].filter(Boolean);
       auditDataAccess(
         {
           action: "export",
           loginname: user.username,
           name: user.name,
-          code: expenseLines ? "dept-eye:finance+expense-lines" : "dept-eye:finance",
+          code: `dept-eye:${parts.join("+")}`,
           fiscalYear: period.fiscalYear,
           villageId: period.month,
-          rows: expenseLines ? expenseLines.length : finance.monthRows.length,
+          rows: expenseLines
+            ? expenseLines.length
+            : finance
+              ? finance.monthRows.length
+              : (dailyOps?.buckets.length ?? 0),
         },
         requestMeta(request.headers),
       );

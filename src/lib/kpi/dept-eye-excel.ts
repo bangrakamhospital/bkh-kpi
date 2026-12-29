@@ -18,13 +18,16 @@ import {
   sumWardTypes,
   WARD_LABELS,
 } from "@/lib/kpi/dept-eye-finance-view";
-import type { EyeCounts, EyePeriod, EyeWardMoney } from "@/lib/kpi/dept-eye-types";
+import type { EyeCounts, EyeDailyOps, EyePeriod, EyeWardMoney } from "@/lib/kpi/dept-eye-types";
 
 /**
  * Excel of /dept/eye for one period (server-side only), built from the
  * SAME models the page renders:
  *  - `counts`: getEyeCounts (already small-cell suppressed; null = hidden,
  *    written as "ปกปิด", the raw value never reaches this module)
+ *  - `dailyOps`: getEyeDailyOps, exact operations per day of the month
+ *    (only when the caller saw an approved session AND a month is
+ *    selected; else null and no per-day operation is written anywhere)
  *  - `finance`: buildEyeFinanceView (only when the caller saw an approved
  *    session; else null and no finance sheet is written)
  *  - `expenseLines`: per-person expense lines (only when the caller has
@@ -38,6 +41,8 @@ import type { EyeCounts, EyePeriod, EyeWardMoney } from "@/lib/kpi/dept-eye-type
 export interface EyeExcelInput {
   period: EyePeriod;
   counts: EyeCounts;
+  /** Login only, month view only; null = no per-day operations in the file. */
+  dailyOps: EyeDailyOps | null;
   finance: EyeFinanceView | null;
   /** Lines of the selected month (or the fiscal year); null = not allowed. */
   expenseLines: DeptExpenseRow[] | null;
@@ -150,7 +155,7 @@ const perCase = (w: EyeWardMoney): Cell => (w.admissions > 0 ? w.baht / w.admiss
 
 /** Build the workbook (sheets depend on what the caller may see). */
 export async function buildEyeWorkbook(input: EyeExcelInput): Promise<Buffer> {
-  const { period, counts: c, finance: f, expenseLines, generatedAt } = input;
+  const { period, counts: c, dailyOps, finance: f, expenseLines, generatedAt } = input;
   const wb = new ExcelJS.Workbook();
   wb.creator = "bkh-kpi";
   wb.created = generatedAt;
@@ -238,25 +243,50 @@ export async function buildEyeWorkbook(input: EyeExcelInput): Promise<Buffer> {
     ],
   );
 
-  // 2. visits / operations per bucket
+  // 2. visits / operations per bucket. Operations: per month (year view,
+  // public, suppressed), per day only with `dailyOps` (login, exact),
+  // otherwise no operation column at all.
+  const dailyByKey = new Map(dailyOps?.buckets.map((b) => [b.key, b]));
+  const opsCells: ((i: number) => Cell[]) | null = c.opsBuckets
+    ? (i) => [count(c.opsBuckets![i].pterygium), count(c.opsBuckets![i].cataract)]
+    : dailyOps
+      ? (i) => {
+          const d = dailyByKey.get(c.buckets[i].key);
+          return [d?.pterygium ?? 0, d?.cataract ?? 0];
+        }
+      : null;
+  const opsTotal: Cell[] = dailyOps ? [dailyOps.pterygium, dailyOps.cataract] : [count(c.pterygium), count(c.cataract)];
+  const bucketNotes = ["จำนวนผู้ป่วย (คนไม่ซ้ำ) มีเฉพาะผลรวมของช่วง ดูแผ่นงาน “สรุป”"];
+  if (dailyOps) {
+    bucketNotes.push("ผ่าตัดรายวัน (รวมแถวรวม): ตัวเลขจริง ไม่ปกปิด เฉพาะผู้ที่เข้าสู่ระบบ ห้ามเผยแพร่ ยอดตรวจยังปกปิดตามกติกาสาธารณะ");
+  } else if (!opsCells) {
+    bucketNotes.push("จำนวนผ่าตัดรายวันแสดงเฉพาะผู้ที่เข้าสู่ระบบ ยอดรวมของเดือนดูแผ่นงาน “สรุป”");
+  }
+  bucketNotes.push(SUPPRESSION_NOTE);
   addSheet(
     wb,
     `ยอดตรวจ${per}`,
     head(
-      `ยอดตรวจและจำนวนผ่าตัด${per}`,
-      "visit ที่แผนกหลัก (main_dep) เป็นคลินิกตา ตามวันที่มารับบริการ · ผ่าตัด = admission ที่มีรหัสหัตถการ (iptoprt) ต้อเนื้อ 11.3x / ต้อกระจก 13.1x–13.6x ตามวันผ่าตัด",
+      opsCells ? `ยอดตรวจและจำนวนผ่าตัด${per}` : `ยอดตรวจ${per}`,
+      opsCells
+        ? "visit ที่แผนกหลัก (main_dep) เป็นคลินิกตา ตามวันที่มารับบริการ · ผ่าตัด = admission ที่มีรหัสหัตถการ (iptoprt) ต้อเนื้อ 11.3x / ต้อกระจก 13.1x–13.6x ตามวันผ่าตัด"
+        : "visit ที่แผนกหลัก (main_dep) เป็นคลินิกตา ตามวันที่มารับบริการ",
     ),
     [
       {
         columns: [
           { header: unit },
           { header: "visit", format: "int" },
-          { header: "ผ่าตัดต้อเนื้อ", format: "int" },
-          { header: "ผ่าตัดต้อกระจก", format: "int" },
+          ...(opsCells
+            ? [
+                { header: "ผ่าตัดต้อเนื้อ", format: "int" as const },
+                { header: "ผ่าตัดต้อกระจก", format: "int" as const },
+              ]
+            : []),
         ],
-        rows: c.buckets.map((b) => [bucketTitle(b.key), count(b.visits), count(b.pterygium), count(b.cataract)]),
-        footer: [["รวม", count(c.visits), count(c.pterygium), count(c.cataract)]],
-        notes: ["จำนวนผู้ป่วย (คนไม่ซ้ำ) มีเฉพาะผลรวมของช่วง ดูแผ่นงาน “สรุป”", SUPPRESSION_NOTE],
+        rows: c.buckets.map((b, i) => [bucketTitle(b.key), count(b.visits), ...(opsCells ? opsCells(i) : [])]),
+        footer: [["รวม", count(c.visits), ...(opsCells ? opsTotal : [])]],
+        notes: bucketNotes,
       },
     ],
   );

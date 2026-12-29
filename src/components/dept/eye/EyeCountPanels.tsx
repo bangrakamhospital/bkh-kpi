@@ -1,4 +1,5 @@
-import { CalendarCheck, Scissors, Stethoscope, Users } from "lucide-react";
+import Link from "next/link";
+import { CalendarCheck, Lock, LogIn, Scissors, Stethoscope, Users } from "lucide-react";
 import { ClinicPanel } from "@/components/kpi/clinic/ClinicPanel";
 import { type ClinicColumn, ClinicTable } from "@/components/kpi/clinic/ClinicTable";
 import { STAT_TONES, StatCard } from "@/components/kpi/clinic/StatCard";
@@ -14,7 +15,7 @@ import {
   thRightClass,
   trClass,
 } from "@/components/kpi/overview/table-styles";
-import type { EyeCounts, EyeDxRow } from "@/lib/kpi/dept-eye-types";
+import type { EyeCounts, EyeDxRow, EyeOpsBucket, EyePeriod } from "@/lib/kpi/dept-eye-types";
 import { countText, SUPPRESSION_NOTE } from "../format";
 import { periodLabel } from "../period";
 import { StackedBars } from "../StackedBars";
@@ -64,26 +65,28 @@ export function EyeCountCards({ c }: { c: EyeCounts }) {
 }
 
 function BucketTable({
-  c,
+  unitLabel,
+  keys,
   columns,
 }: {
-  c: EyeCounts;
+  unitLabel: string;
+  keys: string[];
   columns: { header: string; value: (i: number) => number | null }[];
 }) {
   return (
     <table className={tableClass}>
       <thead className={theadClass}>
         <tr>
-          <th scope="col" className={thClass}>{unit(c)}</th>
+          <th scope="col" className={thClass}>{unitLabel}</th>
           {columns.map((col) => (
             <th key={col.header} scope="col" className={thRightClass}>{col.header}</th>
           ))}
         </tr>
       </thead>
       <tbody>
-        {c.buckets.map((b, i) => (
-          <tr key={b.key} className={trClass}>
-            <th scope="row" className={`${tdClass} text-left font-normal`}>{bucketTitle(b.key)}</th>
+        {keys.map((key, i) => (
+          <tr key={key} className={trClass}>
+            <th scope="row" className={`${tdClass} text-left font-normal`}>{bucketTitle(key)}</th>
             {columns.map((col) => (
               <td key={col.header} className={tdRightClass}>{countText(col.value(i))}</td>
             ))}
@@ -94,78 +97,127 @@ function BucketTable({
   );
 }
 
-/** Visits and operations per day (month view) or per month (year view). */
-export function EyeDailyCharts({ c }: { c: EyeCounts }) {
-  const labels = c.buckets.map((b) => bucketLabel(b.key));
-  const titles = c.buckets.map((b) => bucketTitle(b.key));
+/** Visits per day (month view) or per month (year view), public. */
+export function EyeVisitsChart({ c }: { c: EyeCounts }) {
+  const keys = c.buckets.map((b) => b.key);
   const per = c.granularity === "day" ? "รายวัน" : "รายเดือน";
-  const period = periodLabel(c.period);
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <ChartCard
-        title={`ยอดตรวจ${per}`}
-        period={period}
-        badge={`รวม ${countText(c.visits)} visit`}
-        chart={
-          <>
-            <p className="mb-2 text-xs text-zinc-600 dark:text-zinc-400">
-              visit ที่แผนกหลัก (main_dep) เป็นคลินิกตา ตามวันที่มารับบริการ
-            </p>
-            <StackedBars
-              labels={labels}
-              titles={titles}
-              ariaLabel={`แผนภูมิแท่งยอดตรวจ${per}`}
-              series={[
-                {
-                  label: "visit",
-                  colorClass: "bg-sky-500/80 dark:bg-sky-500/70",
-                  values: c.buckets.map((b) => b.visits),
-                },
-              ]}
-            />
-          </>
-        }
-        table={<BucketTable c={c} columns={[{ header: "visit", value: (i) => c.buckets[i].visits }]} />}
-      />
-      <ChartCard
-        title={`จำนวนผ่าตัด${per}`}
-        period={period}
-        badge={`ต้อเนื้อ ${countText(c.pterygium)} · ต้อกระจก ${countText(c.cataract)}`}
-        chart={
-          <>
-            <p className="mb-2 text-xs text-zinc-600 dark:text-zinc-400">
-              admission ที่มีรหัสหัตถการ (iptoprt) ต้อเนื้อ 11.3x / ต้อกระจก 13.1x–13.6x ตามวันผ่าตัด
-            </p>
-            <StackedBars
-              labels={labels}
-              titles={titles}
-              ariaLabel={`แผนภูมิแท่งจำนวนผ่าตัด${per} แยกต้อเนื้อและต้อกระจก`}
-              series={[
-                {
-                  label: "ต้อกระจก",
-                  colorClass: "bg-violet-500/80 dark:bg-violet-500/70",
-                  values: c.buckets.map((b) => b.cataract),
-                },
-                {
-                  label: "ต้อเนื้อ",
-                  colorClass: "bg-amber-500/80 dark:bg-amber-500/70",
-                  values: c.buckets.map((b) => b.pterygium),
-                },
-              ]}
-            />
-          </>
-        }
-        table={
-          <BucketTable
-            c={c}
-            columns={[
-              { header: "ต้อเนื้อ", value: (i) => c.buckets[i].pterygium },
-              { header: "ต้อกระจก", value: (i) => c.buckets[i].cataract },
+    <ChartCard
+      title={`ยอดตรวจ${per}`}
+      period={periodLabel(c.period)}
+      badge={`รวม ${countText(c.visits)} visit`}
+      chart={
+        <>
+          <p className="mb-2 text-xs text-zinc-600 dark:text-zinc-400">
+            visit ที่แผนกหลัก (main_dep) เป็นคลินิกตา ตามวันที่มารับบริการ
+          </p>
+          <StackedBars
+            labels={keys.map(bucketLabel)}
+            titles={keys.map(bucketTitle)}
+            ariaLabel={`แผนภูมิแท่งยอดตรวจ${per}`}
+            series={[
+              {
+                label: "visit",
+                colorClass: "bg-sky-500/80 dark:bg-sky-500/70",
+                values: c.buckets.map((b) => b.visits),
+              },
             ]}
           />
-        }
-      />
-    </div>
+        </>
+      }
+      table={
+        <BucketTable unitLabel={unit(c)} keys={keys} columns={[{ header: "visit", value: (i) => c.buckets[i].visits }]} />
+      }
+    />
+  );
+}
+
+/**
+ * Operations per bucket. Public: per month (year view, suppressed values).
+ * Login only: per day (EyeDailyOpsSection, exact values, `loginOnly`).
+ */
+export function EyeOpsChart({
+  period,
+  granularity,
+  buckets,
+  pterygium,
+  cataract,
+  loginOnly = false,
+}: {
+  period: EyePeriod;
+  granularity: "day" | "month";
+  buckets: EyeOpsBucket[];
+  pterygium: number | null;
+  cataract: number | null;
+  loginOnly?: boolean;
+}) {
+  const keys = buckets.map((b) => b.key);
+  const per = granularity === "day" ? "รายวัน" : "รายเดือน";
+  return (
+    <ChartCard
+      title={`จำนวนผ่าตัด${per}`}
+      period={periodLabel(period)}
+      badge={`ต้อเนื้อ ${countText(pterygium)} · ต้อกระจก ${countText(cataract)}`}
+      chart={
+        <>
+          <p className="mb-2 text-xs text-zinc-600 dark:text-zinc-400">
+            {loginOnly && (
+              <span className="mr-1 inline-flex items-center gap-1 font-medium text-brand-800 dark:text-brand-200">
+                <Lock aria-hidden="true" className="h-3 w-3" />
+                เฉพาะผู้เข้าสู่ระบบ (ตัวเลขจริง ไม่ปกปิด) ·
+              </span>
+            )}
+            admission ที่มีรหัสหัตถการ (iptoprt) ต้อเนื้อ 11.3x / ต้อกระจก 13.1x–13.6x ตามวันผ่าตัด
+          </p>
+          <StackedBars
+            labels={keys.map(bucketLabel)}
+            titles={keys.map(bucketTitle)}
+            ariaLabel={`แผนภูมิแท่งจำนวนผ่าตัด${per} แยกต้อเนื้อและต้อกระจก`}
+            series={[
+              {
+                label: "ต้อกระจก",
+                colorClass: "bg-violet-500/80 dark:bg-violet-500/70",
+                values: buckets.map((b) => b.cataract),
+              },
+              {
+                label: "ต้อเนื้อ",
+                colorClass: "bg-amber-500/80 dark:bg-amber-500/70",
+                values: buckets.map((b) => b.pterygium),
+              },
+            ]}
+          />
+        </>
+      }
+      table={
+        <BucketTable
+          unitLabel={granularity === "day" ? "วัน" : "เดือน"}
+          keys={keys}
+          columns={[
+            { header: "ต้อเนื้อ", value: (i) => buckets[i].pterygium },
+            { header: "ต้อกระจก", value: (i) => buckets[i].cataract },
+          ]}
+        />
+      }
+    />
+  );
+}
+
+/** Placeholder of the daily operations without an approved login (no counts at all). */
+export function EyeDailyOpsLocked({ period, loginHref }: { period: EyePeriod; loginHref: string }) {
+  return (
+    <ClinicPanel
+      title="จำนวนผ่าตัดรายวัน"
+      period={periodLabel(period)}
+      note="จำนวนผ่าตัดต้อเนื้อ / ต้อกระจกรายวัน แสดงเฉพาะผู้ที่เข้าสู่ระบบ ยอดรวมของเดือนดูได้ที่การ์ดด้านบน และยอดรายเดือนดูได้ในมุมมองทั้งปี"
+    >
+      <Link
+        href={loginHref}
+        className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+      >
+        <LogIn aria-hidden="true" className="h-4 w-4" />
+        เข้าสู่ระบบ
+      </Link>
+    </ClinicPanel>
   );
 }
 

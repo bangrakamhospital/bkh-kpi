@@ -10,9 +10,11 @@ export const metadata = {
 };
 
 /**
- * /dept/eye: eye clinic dashboard. Public: visits, people, operations and
- * diagnoses (aggregates, small-cell suppressed). Login only: revenue,
- * expenses, net (EyeFinanceSection). Expense lines with person names:
+ * /dept/eye: eye clinic dashboard. Public: visits, people, operation
+ * totals (month cards, per month in the year view) and diagnoses
+ * (aggregates, small-cell suppressed). Login only: operations per day of
+ * the selected month, exact (EyeDailyOpsSection; anonymous payload holds
+ * none), revenue, expenses, net (EyeFinanceSection). Expense lines with person names:
  * department-finance permission (src/lib/dept/expense.ts).
  * Definitions: docs/kpi/dept-eye.md.
  */

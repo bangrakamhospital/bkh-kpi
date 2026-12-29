@@ -17,11 +17,20 @@ export interface EyePeriod {
   closed: boolean;
 }
 
-/** One bucket of the chart: a day (month view) or a month (year view). */
+/** One bucket of the visit chart: a day (month view) or a month (year view). */
 export interface EyeBucket {
   /** "YYYY-MM-DD" or "YYYY-MM". */
   key: string;
   visits: number | null;
+}
+
+/**
+ * Operations of one bucket. Public: months only (year view, suppressed).
+ * Login only: days of a month (EyeDailyOps, exact counts).
+ */
+export interface EyeOpsBucket {
+  /** "YYYY-MM-DD" or "YYYY-MM". */
+  key: string;
   pterygium: number | null;
   cataract: number | null;
 }
@@ -51,8 +60,27 @@ export interface EyeCounts {
   pterygium: number | null;
   cataract: number | null;
   buckets: EyeBucket[];
+  /**
+   * Operations per month (year view, suppressed). null in the month view:
+   * operations per day are login only (getEyeDailyOps) and never part of
+   * the public counts.
+   */
+  opsBuckets: EyeOpsBucket[] | null;
   dx: EyeDxRow[];
   dxTrend: EyeDxTrend;
+  updatedAt: string;
+}
+
+/**
+ * Operations per day of one month (login only, exact counts, NOT
+ * suppressed). Loaded by getEyeDailyOps only after the session check.
+ */
+export interface EyeDailyOps {
+  period: EyePeriod;
+  /** Every day of the month up to the period end. */
+  buckets: { key: string; pterygium: number; cataract: number }[];
+  pterygium: number;
+  cataract: number;
   updatedAt: string;
 }
 
