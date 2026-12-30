@@ -7,6 +7,7 @@ import {
   PUMPS,
   type EnvFormData,
   type EnvParam,
+  type WaterForm,
   type EnvRecord,
   type EquipmentKey,
   type MeterKey,
@@ -83,7 +84,7 @@ export interface EnvWaterView {
   /** Days of the period (start..end). */
   periodDays: number;
   /** Days with each form. */
-  formDays: Record<keyof EnvFormData, number>;
+  formDays: Record<WaterForm, number>;
   quality: QualityParamView[];
   wastewater: WastewaterView;
   meters: MeterView;

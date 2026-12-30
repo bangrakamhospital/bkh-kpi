@@ -20,7 +20,7 @@ export default function DeptEnvPage(props: PageProps<"/dept/env">) {
     <>
       <DeptHeader
         title="Dashboard แผนก — สิ่งแวดล้อม (Env)"
-        note="คุณภาพน้ำประปา/น้ำทิ้ง ระบบบำบัดน้ำเสีย มาตรวัดน้ำ และเครื่องสูบน้ำ (บันทึกโดยเจ้าหน้าที่ประปา)"
+        note="คุณภาพน้ำประปา/น้ำทิ้ง ระบบบำบัดน้ำเสีย มาตรวัดน้ำ เครื่องสูบน้ำ (เจ้าหน้าที่ประปา) และขยะมูลฝอย (เจ้าหน้าที่รักษาความสะอาด)"
       />
       <main className="mx-auto -mt-8 w-full max-w-6xl flex-1 space-y-4 px-4 pb-8 sm:px-6">
         <PageViewAudit path="/dept/env" searchParams={props.searchParams} />

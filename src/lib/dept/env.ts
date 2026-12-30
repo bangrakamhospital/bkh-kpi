@@ -30,6 +30,8 @@ import {
   type PumpKey,
   type Reading,
 } from "./env-types";
+import { loadWasteItems, parseWasteData } from "./env-waste-items";
+import { isWasteForm, type WasteItem } from "./env-waste-types";
 
 /**
  * Manual daily logs of the environment dashboard (/dept/env), stored in
@@ -224,7 +226,15 @@ function parsePump(raw: unknown): EnvFormData["pump"] {
   return { pumps, note: text(body.note, "หมายเหตุ", { max: ENV_LIMITS.note, multiline: true }) };
 }
 
-function parseData(form: EnvFormKey, raw: unknown, params: EnvParam[]): EnvFormData[EnvFormKey] {
+function parseData(
+  form: EnvFormKey,
+  raw: unknown,
+  params: EnvParam[],
+  wasteItems: WasteItem[] = [],
+  previous?: unknown,
+): EnvFormData[EnvFormKey] {
+  // waste forms (phase 2): src/lib/dept/env-waste-items.ts
+  if (isWasteForm(form)) return parseWasteData(form, raw, wasteItems, previous);
   switch (form) {
     case "quality":
       return parseQuality(raw, params);
@@ -250,12 +260,13 @@ export async function parseCreateBody(raw: unknown): Promise<CreateInput> {
   const section = parseSection(body.section);
   const form = parseForm(section, body.form);
   const params = form === "quality" ? await loadEnvParams(section) : [];
+  const wasteItems = isWasteForm(form) ? await loadWasteItems() : [];
   return {
     section,
     form,
     day: parseDay(body.day),
     idempotencyKey: parseIdempotencyKey(body.idempotencyKey),
-    data: parseData(form, body.data, params),
+    data: parseData(form, body.data, params, wasteItems),
   };
 }
 
@@ -302,11 +313,9 @@ const PARAM_COLUMNS = `code, label, unit, normal_min, normal_max, value_min, val
        readings_per_day, schedule_dow::int[] AS schedule_dow, version`;
 
 /** Active parameters of a section, in display order. */
-export async function loadEnvParams(section: EnvSection): Promise<EnvParam[]> {
-  const rows = await erpQuery<ParamDb>(
-    `SELECT ${PARAM_COLUMNS} FROM env_param WHERE section = $1 AND active ORDER BY sort_order, code`,
-    [section],
-  );
+export async function loadEnvParams(section: EnvSection, tx?: Queryable): Promise<EnvParam[]> {
+  const sql = `SELECT ${PARAM_COLUMNS} FROM env_param WHERE section = $1 AND active ORDER BY sort_order, code`;
+  const rows = tx ? await tx.query<ParamDb>(sql, [section]) : await erpQuery<ParamDb>(sql, [section]);
   return rows.map(toParam);
 }
 
@@ -487,8 +496,9 @@ export async function updateEnvRecord(
     // permission of the record's section, before revealing its version
     await requireEdit(a, old.section, tx);
     checkVersion(old, input.version);
-    const params = old.form === "quality" ? await loadEnvParams(old.section) : [];
-    const data = parseData(old.form, input.data, params);
+    const params = old.form === "quality" ? await loadEnvParams(old.section, tx) : [];
+    const wasteItems = isWasteForm(old.form) ? await loadWasteItems(tx) : [];
+    const data = parseData(old.form, input.data, params, wasteItems, old.data);
     const [row] = await tx.query<RecordNamesDb>(
       `UPDATE env_daily_record
           SET data = $2::jsonb, entered_by = $3, entered_by_name = $4, updated_at = now(),

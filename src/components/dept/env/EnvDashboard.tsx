@@ -21,6 +21,7 @@ import {
   EnvWastewaterPanels,
 } from "./EnvPanels";
 import { EnvStaffSection, EnvStaffSkeleton } from "./EnvStaffSection";
+import { EnvWasteSection } from "./EnvWasteSection";
 
 type Param = string | string[] | undefined;
 
@@ -68,7 +69,11 @@ export async function EnvDashboard({ searchParams }: { searchParams: Promise<{ f
               <PencilLine aria-hidden="true" className="h-3.5 w-3.5" />
               บันทึกข้อมูล
             </Link>
-            <DeptExcelButton url={`/api/dept/env/export?fy=${period.fiscalYear}&m=${period.month ?? "all"}`} fallbackName="env-water.xlsx" />
+            <DeptExcelButton
+              url={`/api/dept/env/export?fy=${period.fiscalYear}&m=${period.month ?? "all"}`}
+              fallbackName="env-water.xlsx"
+              label="ดาวน์โหลด Excel ข้อมูลน้ำของช่วงที่เลือก"
+            />
           </>
         }
       />
@@ -88,9 +93,8 @@ export async function EnvDashboard({ searchParams }: { searchParams: Promise<{ f
           </Suspense>
         </>
       )}
-      <p className="text-xs text-zinc-600 dark:text-zinc-400">
-        งานขยะมูลฝอย (เจ้าหน้าที่รักษาความสะอาด) จะเพิ่มในระยะถัดไป
-      </p>
+      {/* phase 2: waste section (own data load and error) */}
+      <EnvWasteSection period={period} today={today} />
     </div>
   );
 }

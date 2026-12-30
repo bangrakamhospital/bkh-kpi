@@ -2,11 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Lock, RotateCw } from "lucide-react";
+import { Lock } from "lucide-react";
 import { useErpGet } from "@/components/erp/erp-client";
-import { btnOutline, cardCls, ErrorCard, LoadingCard } from "@/components/erp/ui";
+import { cardCls, ErrorCard, LoadingCard } from "@/components/erp/ui";
 import { formatThaiDate } from "@/components/kpi/format";
-import { isoWeekday } from "@/lib/dept/env-calc";
 import {
   ENV_ENTRY_PATH,
   ENV_FORM_LABELS,
@@ -14,24 +13,14 @@ import {
   ENV_SECTIONS,
   WATER_FORMS,
   type EnvMonthResponse,
-  type EnvRecordWithNames,
   type WaterForm,
 } from "@/lib/dept/env-types";
-import { monthLabel } from "../../period";
+import { ENTRY_MIN_MONTH, MonthCalendar, MonthNav, shiftMonth } from "./EntryCalendar";
 import { MeterForm, PumpForm, QualityForm, WastewaterForm } from "./EnvForms";
 import { ParamRangeEditor } from "./ParamRangeEditor";
 import type { RecordChange } from "./useEnvRecord";
 
 const SECTION = "water" as const;
-
-const shiftMonth = (month: string, by: number) => {
-  const d = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + by, 1));
-  return d.toISOString().slice(0, 7);
-};
-const daysOf = (month: string) => {
-  const n = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
-  return Array.from({ length: n }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`);
-};
 
 const FORM_DOT: Record<WaterForm, string> = {
   quality: "bg-sky-500",
@@ -39,7 +28,6 @@ const FORM_DOT: Record<WaterForm, string> = {
   meter: "bg-violet-500",
   pump: "bg-amber-500",
 };
-const WEEKDAYS = ["จ", "อ", "พ", "พฤ", "ศ", "ส", "อา"];
 
 /**
  * Data entry of the "water" section: month calendar (dots = forms already
@@ -65,7 +53,7 @@ export function EnvWaterEntry({ initialMonth, initialDay, today }: { initialMont
   }
   function changeMonth(by: number) {
     const m = shiftMonth(month, by);
-    if (m > thisMonth || m < "2015-01") return;
+    if (m > thisMonth || m < ENTRY_MIN_MONTH) return;
     go(m, m === thisMonth ? today : `${m}-01`);
   }
   function onChange(c: RecordChange) {
@@ -88,26 +76,23 @@ export function EnvWaterEntry({ initialMonth, initialDay, today }: { initialMont
           <h2 className="text-base font-semibold">บันทึกข้อมูล{section.label}</h2>
           <p className="text-xs text-zinc-600 dark:text-zinc-400">ผู้กรอก: {section.editorGroup} · ผู้บันทึก = บัญชีที่เข้าสู่ระบบ</p>
         </div>
-        <div className="flex items-center gap-1">
-          <button type="button" className={`${btnOutline} py-2`} onClick={() => changeMonth(-1)} aria-label="เดือนก่อนหน้า">
-            <ChevronLeft aria-hidden="true" className="h-4 w-4" />
-          </button>
-          <span className="min-w-24 text-center text-sm font-semibold">{monthLabel(month)}</span>
-          <button
-            type="button"
-            className={`${btnOutline} py-2`}
-            onClick={() => changeMonth(1)}
-            disabled={month >= thisMonth}
-            aria-label="เดือนถัดไป"
-          >
-            <ChevronRight aria-hidden="true" className="h-4 w-4" />
-          </button>
-          <button type="button" className={`${btnOutline} py-2`} onClick={fullReload} aria-label="โหลดใหม่">
-            <RotateCw aria-hidden="true" className="h-4 w-4" />
-          </button>
-        </div>
+        <MonthNav month={month} thisMonth={thisMonth} onShift={changeMonth} onReload={fullReload} />
       </div>
-      <Calendar month={month} day={day} today={today} records={data?.records ?? []} onPick={(d) => go(month, d)} />
+      <MonthCalendar
+        month={month}
+        day={day}
+        today={today}
+        onPick={(d) => go(month, d)}
+        describe={(d) => {
+          const done = new Set((data?.records ?? []).filter((r) => r.day === d).map((r) => r.form));
+          return {
+            label: `${formatThaiDate(d)} บันทึกแล้ว ${done.size} จาก ${WATER_FORMS.length} แบบฟอร์ม`,
+            dots: WATER_FORMS.map((f) => (
+              <span key={f} className={`h-1.5 w-1.5 rounded-full ${done.has(f) ? FORM_DOT[f] : "bg-zinc-200 dark:bg-zinc-700"}`} />
+            )),
+          };
+        }}
+      />
       <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-zinc-600 dark:text-zinc-400">
         {WATER_FORMS.map((f) => (
           <li key={f} className="inline-flex items-center gap-1">
@@ -188,63 +173,3 @@ export function EnvWaterEntry({ initialMonth, initialDay, today }: { initialMont
   );
 }
 
-function Calendar({
-  month,
-  day,
-  today,
-  records,
-  onPick,
-}: {
-  month: string;
-  day: string;
-  today: string;
-  records: EnvRecordWithNames[];
-  onPick: (day: string) => void;
-}) {
-  const days = daysOf(month);
-  const lead = isoWeekday(days[0]) - 1;
-  const formsOn = (d: string) => new Set(records.filter((r) => r.day === d).map((r) => r.form));
-  return (
-    <div>
-      <div className="grid grid-cols-7 gap-1 text-center text-xs text-zinc-600 dark:text-zinc-400">
-        {WEEKDAYS.map((w) => (
-          <span key={w}>{w}</span>
-        ))}
-      </div>
-      <div className="mt-1 grid grid-cols-7 gap-1">
-        {Array.from({ length: lead }, (_, i) => (
-          <span key={`lead-${i}`} />
-        ))}
-        {days.map((d) => {
-          const future = d > today;
-          const selected = d === day;
-          const done = formsOn(d);
-          return (
-            <button
-              key={d}
-              type="button"
-              disabled={future}
-              aria-pressed={selected}
-              aria-label={`${formatThaiDate(d)} บันทึกแล้ว ${done.size} จาก ${WATER_FORMS.length} แบบฟอร์ม`}
-              onClick={() => onPick(d)}
-              className={`flex min-h-11 flex-col items-center justify-center rounded-md border text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-brand-600 disabled:opacity-40 ${
-                selected
-                  ? "border-brand-700 bg-brand-50 font-semibold dark:bg-brand-900/40"
-                  : d === today
-                    ? "border-brand-400"
-                    : "border-zinc-200 dark:border-zinc-800"
-              }`}
-            >
-              {Number(d.slice(8, 10))}
-              <span aria-hidden="true" className="mt-0.5 flex gap-0.5">
-                {WATER_FORMS.map((f) => (
-                  <span key={f} className={`h-1.5 w-1.5 rounded-full ${done.has(f) ? FORM_DOT[f] : "bg-zinc-200 dark:bg-zinc-700"}`} />
-                ))}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}

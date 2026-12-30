@@ -23,9 +23,18 @@ function saveBlob(blob: Blob, filename: string) {
 /**
  * Downloads the .xlsx of a department dashboard for the selected period
  * (GET `url`). The server decides the sheets from the session (see the
- * export route of each department).
+ * export route of each department). `label` = accessible name/tooltip;
+ * give distinct ones when a page has more than one button.
  */
-export function DeptExcelButton({ url, fallbackName }: { url: string; fallbackName: string }) {
+export function DeptExcelButton({
+  url,
+  fallbackName,
+  label = "ดาวน์โหลด Excel ของช่วงที่เลือก",
+}: {
+  url: string;
+  fallbackName: string;
+  label?: string;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -57,8 +66,8 @@ export function DeptExcelButton({ url, fallbackName }: { url: string; fallbackNa
         type="button"
         onClick={() => void download()}
         disabled={busy}
-        title="ดาวน์โหลด Excel ของช่วงที่เลือก"
-        aria-label="ดาวน์โหลด Excel ของช่วงที่เลือก"
+        title={label}
+        aria-label={label}
         className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-zinc-300 px-2.5 py-1 text-xs font-medium text-emerald-800 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-600 disabled:opacity-60 dark:border-zinc-700 dark:text-emerald-300 dark:hover:bg-brand-900/40"
       >
         {busy ? (
