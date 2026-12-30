@@ -16,7 +16,8 @@ import type {
   EyeWardMoney,
   EyeWardType,
 } from "@/lib/kpi/dept-eye-types";
-import { daysInMonth, fiscalYearOf, fiscalYearRange, todayIsoDate } from "@/lib/kpi/fiscal-year";
+import { resolveDeptPeriod } from "@/lib/dept/period";
+import { daysInMonth, fiscalYearRange, todayIsoDate } from "@/lib/kpi/fiscal-year";
 import { type Num, num } from "@/lib/kpi/ppfs-common";
 import { isSmallCell, suppressHierarchy, type SuppressedHierarchy } from "@/lib/kpi/small-cell";
 import {
@@ -57,42 +58,9 @@ export type EyePeriodResult = { ok: true; period: EyePeriod } | { ok: false; err
 
 type Param = string | string[] | undefined;
 
-/**
- * `?fy=` (default: current fiscal year) and `?m=YYYY-MM` (a month of that
- * year, not in the future; "all" = the whole year; default: the current
- * month for the running year, else the whole year).
- */
+/** `?fy=&m=` of /dept/eye (rules: src/lib/dept/period.ts). */
 export function resolveEyePeriod(fyRaw: Param, mRaw: Param, today = todayIsoDate()): EyePeriodResult {
-  const maxYear = fiscalYearOf(today);
-  let fiscalYear = maxYear;
-  if (fyRaw !== undefined) {
-    if (typeof fyRaw !== "string" || !/^\d{4}$/.test(fyRaw)) {
-      return { ok: false, error: "รูปแบบปีงบประมาณไม่ถูกต้อง (ตัวอย่าง: ?fy=2570)" };
-    }
-    fiscalYear = Number(fyRaw);
-    if (fiscalYear < EYE_MIN_FISCAL_YEAR || fiscalYear > maxYear) {
-      return { ok: false, error: `ปีงบประมาณต้องอยู่ในช่วง ${EYE_MIN_FISCAL_YEAR} ถึง ${maxYear}` };
-    }
-  }
-  const range = fiscalYearRange(fiscalYear);
-  const thisMonth = today.slice(0, 7);
-  let month: string | null;
-  if (mRaw === undefined) {
-    month = fiscalYear === maxYear ? thisMonth : null;
-  } else if (mRaw === "all") {
-    month = null;
-  } else if (typeof mRaw === "string" && range.months.includes(mRaw) && mRaw <= thisMonth) {
-    month = mRaw;
-  } else {
-    return { ok: false, error: "เดือนไม่ถูกต้อง (ต้องอยู่ในปีงบประมาณที่เลือกและไม่เกินเดือนปัจจุบัน)" };
-  }
-  const start = month ? `${month}-01` : range.start;
-  const last = month ? `${month}-${String(daysInMonth(month)).padStart(2, "0")}` : range.end;
-  const closed = today > last;
-  return {
-    ok: true,
-    period: { fiscalYear, month, start, end: closed ? last : today, closed },
-  };
+  return resolveDeptPeriod(fyRaw, mRaw, EYE_MIN_FISCAL_YEAR, today);
 }
 
 // --- rows -----------------------------------------------------------------------

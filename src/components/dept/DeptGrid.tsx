@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Baby, BedDouble, ChevronRight, Eye, FlaskConical, Heart, IdCard, Siren, type LucideIcon } from "lucide-react";
+import { Baby, BedDouble, ChevronRight, Droplets, Eye, FlaskConical, Heart, IdCard, Siren, type LucideIcon } from "lucide-react";
 import { DEPARTMENTS, type DeptIcon } from "@/lib/dept/registry";
 import { WaitDeptLink } from "./WaitDeptLink";
 
@@ -11,6 +11,7 @@ const ICONS: Record<DeptIcon, LucideIcon> = {
   bed: BedDouble,
   "id-card": IdCard,
   flask: FlaskConical,
+  droplets: Droplets,
 };
 
 const cardClass =
