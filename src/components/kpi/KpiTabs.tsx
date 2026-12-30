@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useWaitHref } from "./wait-links";
-import { BedDouble, Building2, Clock, FileCheck2, FlaskConical, HandCoins, HeartPulse, LayoutGrid, MapPinned, Target, Truck, Users } from "lucide-react";
+import { BedDouble, Building2, Clock, FileCheck2, HandCoins, HeartPulse, LayoutGrid, MapPinned, Target, Truck, Users } from "lucide-react";
 
 const TABS = [
   { href: "/", label: "ผู้รับบริการ", Icon: Users },
@@ -25,7 +25,6 @@ export function KpiTabs() {
   const pathname = usePathname();
   const waitHref = useWaitHref("opd");
   const bedsHref = useWaitHref("beds");
-  const labHref = useWaitHref("lab");
 
   return (
     <nav aria-label="หมวดตัวชี้วัด">
@@ -58,14 +57,6 @@ export function KpiTabs() {
             <a href={bedsHref} className={`${tabClass} ${idleClass}`}>
               <BedDouble aria-hidden="true" className="h-4 w-4 shrink-0" />
               เตียงผู้ป่วย
-            </a>
-          </li>
-        )}
-        {labHref && (
-          <li>
-            <a href={labHref} className={`${tabClass} ${idleClass}`}>
-              <FlaskConical aria-hidden="true" className="h-4 w-4 shrink-0" />
-              ห้องปฏิบัติการ Lab
             </a>
           </li>
         )}
