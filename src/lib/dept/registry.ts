@@ -14,7 +14,8 @@ export type DeptIcon =
   | "baby"
   | "heart"
   | "bed"
-  | "id-card";
+  | "id-card"
+  | "flask";
 
 export interface DeptDef {
   /** URL segment and the key of dept_expense.dept (^[a-z][a-z0-9-]{1,30}$). */
@@ -26,6 +27,12 @@ export interface DeptDef {
   icon: DeptIcon;
   /** Dashboard page, or null when the department has none yet. */
   href: string | null;
+  /**
+   * Dashboard that runs on bkh-wait (port 84) instead of this app: key of
+   * WAIT_PATHS (src/components/kpi/wait-links.ts). The card links there;
+   * keep `href` null so the department never holds expense lines here.
+   */
+  waitPage?: "lab";
   /**
    * erp.org_unit.code of the department: an ERP `unit_head` of that unit
    * may view and edit THIS department's manual expenses. The unit and the
@@ -45,6 +52,14 @@ export const DEPARTMENTS: readonly DeptDef[] = [
     href: "/dept/eye",
     defaultExpenseItem: "ค่าจ้างจักษุแพทย์",
     orgUnitCode: "EYE",
+  },
+  {
+    slug: "lab",
+    label: "Lab",
+    description: "ห้องปฏิบัติการ: จำนวนสั่งตรวจ ระยะเวลารอผล (TAT) รายได้ และคุณภาพ IQC / EQA",
+    icon: "flask",
+    href: null,
+    waitPage: "lab",
   },
   {
     slug: "er",
