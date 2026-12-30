@@ -69,7 +69,11 @@ export async function EnvDashboard({ searchParams }: { searchParams: Promise<{ f
               <PencilLine aria-hidden="true" className="h-3.5 w-3.5" />
               บันทึกข้อมูล
             </Link>
-            <DeptExcelButton url={`/api/dept/env/export?fy=${period.fiscalYear}&m=${period.month ?? "all"}`} fallbackName="env-water.xlsx" />
+            <DeptExcelButton
+              url={`/api/dept/env/export?fy=${period.fiscalYear}&m=${period.month ?? "all"}`}
+              fallbackName="env-water.xlsx"
+              label="ดาวน์โหลด Excel ข้อมูลน้ำของช่วงที่เลือก"
+            />
           </>
         }
       />

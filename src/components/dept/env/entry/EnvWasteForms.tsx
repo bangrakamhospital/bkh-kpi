@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { parseNumberInput } from "@/components/erp/erp-client";
-import { inputCls, labelCls } from "@/components/erp/ui";
+import { labelCls } from "@/components/erp/ui";
 import { formatNumber } from "@/components/kpi/format";
 import {
   ENV_WASTE_LIMITS,
@@ -21,6 +21,7 @@ import {
 } from "@/lib/dept/env-waste-types";
 import { isCollectionDay } from "@/lib/dept/env-waste-view";
 import { FormFooter, NoteField, type FormProps } from "./EnvForms";
+import { fieldCls } from "./entry-styles";
 import { useEnvRecord } from "./useEnvRecord";
 
 /**
@@ -30,9 +31,7 @@ import { useEnvRecord } from "./useEnvRecord";
  * everything again (src/lib/dept/env-waste-items.ts).
  */
 
-/** Input: 16px on phones, 12px from sm. */
-export const wasteInputCls = inputCls.replace("text-xs", "text-base sm:text-xs");
-const inputNum = `${wasteInputCls} py-2 text-right tabular-nums`;
+const inputNum = `${fieldCls} py-2 text-right tabular-nums`;
 const hintCls = "text-xs text-zinc-600 dark:text-zinc-400";
 const groupCls = "space-y-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800";
 const numText = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n));
@@ -279,7 +278,7 @@ export function HazardWasteForm(props: WasteFormProps) {
             <label className={labelCls}>
               <span>ชื่อรายการ {i + 1}</span>
               <input
-                className={wasteInputCls}
+                className={fieldCls}
                 maxLength={ENV_WASTE_LIMITS.extraLabel}
                 value={x.label}
                 disabled={disabled}
@@ -289,7 +288,7 @@ export function HazardWasteForm(props: WasteFormProps) {
             <label className={labelCls}>
               <span>หน่วย</span>
               <input
-                className={wasteInputCls}
+                className={fieldCls}
                 maxLength={ENV_WASTE_LIMITS.extraUnit}
                 placeholder="กก."
                 value={x.unit}

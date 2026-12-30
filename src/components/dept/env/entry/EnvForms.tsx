@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { CheckCircle2, Plus, Save, ShieldCheck, Trash2, X } from "lucide-react";
 import { fmtDateTime, parseNumberInput } from "@/components/erp/erp-client";
-import { btnDanger, btnOutline, btnPrimary, btnSuccess, BusyIcon, inputCls, labelCls } from "@/components/erp/ui";
+import { btnDanger, btnOutline, btnPrimary, btnSuccess, BusyIcon, labelCls } from "@/components/erp/ui";
 import {
   isOutOfRange,
   isScheduledDay,
@@ -31,6 +31,7 @@ import {
   type PumpKey,
   type Reading,
 } from "@/lib/dept/env-types";
+import { fieldCls } from "./entry-styles";
 import { useEnvRecord, type RecordChange } from "./useEnvRecord";
 
 /**
@@ -48,8 +49,6 @@ export interface FormProps {
 }
 
 const numText = (n: Reading | undefined) => (n === null || n === undefined ? "" : String(n));
-/** 16px on phones (iOS Safari zooms into inputs under 16px), 12px from sm up. */
-const fieldCls = inputCls.replace("text-xs", "text-base sm:text-xs");
 const inputNum = `${fieldCls} py-2 text-right tabular-nums`;
 const outCls = "border-red-500 bg-red-50 text-red-800 dark:border-red-500 dark:bg-red-950/40 dark:text-red-200";
 const hintCls = "text-xs text-zinc-600 dark:text-zinc-400";

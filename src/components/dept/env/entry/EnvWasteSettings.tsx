@@ -19,7 +19,7 @@ import {
   type WasteItemKind,
   type WasteUnit,
 } from "@/lib/dept/env-waste-types";
-import { wasteInputCls } from "./EnvWasteForms";
+import { fieldCls } from "./entry-styles";
 
 /**
  * Settings of the waste section: hospital units, hazardous items,
@@ -180,7 +180,7 @@ function KindSection({
             <label className={`${labelCls} sm:col-span-2`}>
               <span>ชื่อรายการ</span>
               <input
-                className={wasteInputCls}
+                className={fieldCls}
                 maxLength={ENV_WASTE_LIMITS.itemLabel}
                 value={draft.label}
                 onChange={(e) => setDraft((d) => ({ ...d, label: e.target.value }))}
@@ -190,7 +190,7 @@ function KindSection({
               <label className={labelCls}>
                 <span>หน่วย</span>
                 <select
-                  className={wasteInputCls}
+                  className={fieldCls}
                   value={draft.unit}
                   disabled={editing !== "new"}
                   onChange={(e) => setDraft((d) => ({ ...d, unit: e.target.value as WasteUnit }))}
@@ -219,7 +219,7 @@ function KindSection({
               <label className={labelCls}>
                 <span>ประเภท</span>
                 <select
-                  className={wasteInputCls}
+                  className={fieldCls}
                   value={draft.siteType}
                   onChange={(e) => setDraft((d) => ({ ...d, siteType: e.target.value as SiteType }))}
                 >
@@ -234,7 +234,7 @@ function KindSection({
             <label className={labelCls}>
               <span>ค่าสูงสุดที่กรอกได้ (กันพิมพ์ผิด)</span>
               <input
-                className={`${wasteInputCls} text-right tabular-nums`}
+                className={`${fieldCls} text-right tabular-nums`}
                 inputMode="decimal"
                 value={draft.valueMax}
                 onChange={(e) => setDraft((d) => ({ ...d, valueMax: e.target.value }))}
@@ -243,7 +243,7 @@ function KindSection({
             <label className={labelCls}>
               <span>ลำดับการแสดง</span>
               <input
-                className={`${wasteInputCls} text-right tabular-nums`}
+                className={`${fieldCls} text-right tabular-nums`}
                 inputMode="numeric"
                 value={draft.sortOrder}
                 onChange={(e) => setDraft((d) => ({ ...d, sortOrder: e.target.value }))}

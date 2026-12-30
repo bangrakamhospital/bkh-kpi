@@ -313,11 +313,9 @@ const PARAM_COLUMNS = `code, label, unit, normal_min, normal_max, value_min, val
        readings_per_day, schedule_dow::int[] AS schedule_dow, version`;
 
 /** Active parameters of a section, in display order. */
-export async function loadEnvParams(section: EnvSection): Promise<EnvParam[]> {
-  const rows = await erpQuery<ParamDb>(
-    `SELECT ${PARAM_COLUMNS} FROM env_param WHERE section = $1 AND active ORDER BY sort_order, code`,
-    [section],
-  );
+export async function loadEnvParams(section: EnvSection, tx?: Queryable): Promise<EnvParam[]> {
+  const sql = `SELECT ${PARAM_COLUMNS} FROM env_param WHERE section = $1 AND active ORDER BY sort_order, code`;
+  const rows = tx ? await tx.query<ParamDb>(sql, [section]) : await erpQuery<ParamDb>(sql, [section]);
   return rows.map(toParam);
 }
 
@@ -498,7 +496,7 @@ export async function updateEnvRecord(
     // permission of the record's section, before revealing its version
     await requireEdit(a, old.section, tx);
     checkVersion(old, input.version);
-    const params = old.form === "quality" ? await loadEnvParams(old.section) : [];
+    const params = old.form === "quality" ? await loadEnvParams(old.section, tx) : [];
     const wasteItems = isWasteForm(old.form) ? await loadWasteItems(tx) : [];
     const data = parseData(old.form, input.data, params, wasteItems, old.data);
     const [row] = await tx.query<RecordNamesDb>(

@@ -8,7 +8,7 @@ import { formatNumber, formatThaiDate } from "@/components/kpi/format";
 import type { EnvAccess } from "@/lib/dept/env-types";
 import { ENV_WASTE_LIMITS, type WasteDisposal, type WasteItem } from "@/lib/dept/env-waste-types";
 import { gapOf } from "@/lib/dept/env-waste-view";
-import { wasteInputCls } from "./EnvWasteForms";
+import { fieldCls } from "./entry-styles";
 
 /**
  * ทะเบียนส่งขยะติดเชื้อไปกำจัด of one month: list + add / edit form.
@@ -282,27 +282,27 @@ export function EnvDisposalPanel({
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <label className={labelCls}>
               <span>วันที่ส่ง</span>
-              <input type="date" className={wasteInputCls} min={`${month}-01`} max={maxDay} value={draft.day} onChange={set("day")} />
+              <input type="date" className={fieldCls} min={`${month}-01`} max={maxDay} value={draft.day} onChange={set("day")} />
             </label>
             <label className={labelCls}>
               <span>เล่มที่</span>
-              <input className={wasteInputCls} maxLength={ENV_WASTE_LIMITS.bookNo} value={draft.bookNo} onChange={set("bookNo")} />
+              <input className={fieldCls} maxLength={ENV_WASTE_LIMITS.bookNo} value={draft.bookNo} onChange={set("bookNo")} />
             </label>
             <label className={labelCls}>
               <span>เลขที่ใบส่งของ *</span>
-              <input className={wasteInputCls} maxLength={ENV_WASTE_LIMITS.docNo} value={draft.docNo} onChange={set("docNo")} />
+              <input className={fieldCls} maxLength={ENV_WASTE_LIMITS.docNo} value={draft.docNo} onChange={set("docNo")} />
             </label>
             <label className={labelCls}>
               <span>น้ำหนัก (กก.) *</span>
-              <input className={`${wasteInputCls} text-right tabular-nums`} inputMode="decimal" autoComplete="off" value={draft.weightKg} onChange={set("weightKg")} />
+              <input className={`${fieldCls} text-right tabular-nums`} inputMode="decimal" autoComplete="off" value={draft.weightKg} onChange={set("weightKg")} />
             </label>
             <label className={labelCls}>
               <span>จำนวนเงิน (บาท)</span>
-              <input className={`${wasteInputCls} text-right tabular-nums`} inputMode="decimal" autoComplete="off" value={draft.amount} onChange={set("amount")} />
+              <input className={`${fieldCls} text-right tabular-nums`} inputMode="decimal" autoComplete="off" value={draft.amount} onChange={set("amount")} />
             </label>
             <label className={labelCls}>
               <span>ผู้รับกำจัด</span>
-              <select className={wasteInputCls} value={draft.contractorId} onChange={set("contractorId")}>
+              <select className={fieldCls} value={draft.contractorId} onChange={set("contractorId")}>
                 <option value="">ไม่ระบุ</option>
                 {editContractors.map((c) => (
                   <option key={c.id} value={String(c.id)}>
@@ -315,7 +315,7 @@ export function EnvDisposalPanel({
           {contractors.length === 0 && <p className={hintCls}>ยังไม่มีรายชื่อผู้รับกำจัด (ผู้ดูแล ERP เพิ่มได้ที่หน้าตั้งค่ารายการขยะ)</p>}
           <label className={labelCls}>
             <span>หมายเหตุ</span>
-            <textarea className={`${wasteInputCls} min-h-16`} maxLength={ENV_WASTE_LIMITS.note} value={draft.note} onChange={set("note")} />
+            <textarea className={`${fieldCls} min-h-16`} maxLength={ENV_WASTE_LIMITS.note} value={draft.note} onChange={set("note")} />
           </label>
           <p className={hintCls}>ผู้ส่ง = บัญชีที่เข้าสู่ระบบ{editing !== "new" && editing.verifiedByName ? " · แก้ไขแล้วการยืนยันจะถูกยกเลิก" : ""}</p>
           {message && (

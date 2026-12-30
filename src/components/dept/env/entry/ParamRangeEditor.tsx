@@ -3,12 +3,10 @@
 import { useState } from "react";
 import { Save, SlidersHorizontal } from "lucide-react";
 import { ErpClientError, erpFetch, parseNumberInput } from "@/components/erp/erp-client";
-import { btnPrimary, BusyIcon, cardCls, inputCls } from "@/components/erp/ui";
+import { btnPrimary, BusyIcon, cardCls } from "@/components/erp/ui";
 import { normalRangeText } from "@/lib/dept/env-calc";
 import type { EnvParam } from "@/lib/dept/env-types";
-
-/** 16px on phones (iOS Safari zooms into inputs under 16px), 12px from sm up. */
-const fieldCls = inputCls.replace("text-xs", "text-base sm:text-xs");
+import { fieldCls } from "./entry-styles";
 
 /** Normal ranges of the water-quality parameters (ERP admin only; the API re-checks). */
 export function ParamRangeEditor({ params, onSaved }: { params: EnvParam[]; onSaved: (p: EnvParam) => void }) {

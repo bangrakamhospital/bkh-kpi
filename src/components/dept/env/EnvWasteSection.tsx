@@ -50,6 +50,7 @@ export async function EnvWasteSection({ period, today }: { period: DeptPeriod; t
           <DeptExcelButton
             url={`/api/dept/env/export/waste?fy=${period.fiscalYear}&m=${period.month ?? "all"}`}
             fallbackName="env-waste.xlsx"
+            label="ดาวน์โหลด Excel ข้อมูลขยะของช่วงที่เลือก"
           />
         </div>
       </div>
