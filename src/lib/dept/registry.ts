@@ -15,7 +15,8 @@ export type DeptIcon =
   | "heart"
   | "bed"
   | "id-card"
-  | "flask";
+  | "flask"
+  | "droplets";
 
 export interface DeptDef {
   /** URL segment and the key of dept_expense.dept (^[a-z][a-z0-9-]{1,30}$). */
@@ -60,6 +61,14 @@ export const DEPARTMENTS: readonly DeptDef[] = [
     icon: "flask",
     href: null,
     waitPage: "lab",
+  },
+  {
+    // Manual daily logs (no HOSxP); editors per section: src/lib/dept/env-types.ts
+    slug: "env",
+    label: "Env",
+    description: "สิ่งแวดล้อม: คุณภาพน้ำประปา/น้ำทิ้ง ระบบบำบัดน้ำเสีย มาตรวัดน้ำ เครื่องสูบน้ำ (บันทึกโดยเจ้าหน้าที่)",
+    icon: "droplets",
+    href: "/dept/env",
   },
   {
     slug: "er",

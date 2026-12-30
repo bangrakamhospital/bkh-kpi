@@ -21,9 +21,10 @@ export const LOGIN_REQUIRED_PAGES = [
   "/strategy",
   "/f43",
   "/erp",
+  "/dept/env/entry",
 ] as const;
 
-/** True for /hospital, /pp, /delivery, /clinic, /district/pp, /district/center, /strategy, /f43, /erp and their sub-paths (not /ppx). */
+/** True for /hospital, /pp, /delivery, /clinic, /district/pp, /district/center, /strategy, /f43, /erp, /dept/env/entry and their sub-paths (not /ppx). */
 export function isLoginRequiredPath(pathname: string): boolean {
   return LOGIN_REQUIRED_PAGES.some(
     (p) => pathname === p || pathname.startsWith(`${p}/`),
