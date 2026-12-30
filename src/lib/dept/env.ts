@@ -30,6 +30,8 @@ import {
   type PumpKey,
   type Reading,
 } from "./env-types";
+import { loadWasteItems, parseWasteData } from "./env-waste-items";
+import { isWasteForm, type WasteItem } from "./env-waste-types";
 
 /**
  * Manual daily logs of the environment dashboard (/dept/env), stored in
@@ -224,7 +226,15 @@ function parsePump(raw: unknown): EnvFormData["pump"] {
   return { pumps, note: text(body.note, "หมายเหตุ", { max: ENV_LIMITS.note, multiline: true }) };
 }
 
-function parseData(form: EnvFormKey, raw: unknown, params: EnvParam[]): EnvFormData[EnvFormKey] {
+function parseData(
+  form: EnvFormKey,
+  raw: unknown,
+  params: EnvParam[],
+  wasteItems: WasteItem[] = [],
+  previous?: unknown,
+): EnvFormData[EnvFormKey] {
+  // waste forms (phase 2): src/lib/dept/env-waste-items.ts
+  if (isWasteForm(form)) return parseWasteData(form, raw, wasteItems, previous);
   switch (form) {
     case "quality":
       return parseQuality(raw, params);
@@ -250,12 +260,13 @@ export async function parseCreateBody(raw: unknown): Promise<CreateInput> {
   const section = parseSection(body.section);
   const form = parseForm(section, body.form);
   const params = form === "quality" ? await loadEnvParams(section) : [];
+  const wasteItems = isWasteForm(form) ? await loadWasteItems() : [];
   return {
     section,
     form,
     day: parseDay(body.day),
     idempotencyKey: parseIdempotencyKey(body.idempotencyKey),
-    data: parseData(form, body.data, params),
+    data: parseData(form, body.data, params, wasteItems),
   };
 }
 
@@ -488,7 +499,8 @@ export async function updateEnvRecord(
     await requireEdit(a, old.section, tx);
     checkVersion(old, input.version);
     const params = old.form === "quality" ? await loadEnvParams(old.section) : [];
-    const data = parseData(old.form, input.data, params);
+    const wasteItems = isWasteForm(old.form) ? await loadWasteItems(tx) : [];
+    const data = parseData(old.form, input.data, params, wasteItems, old.data);
     const [row] = await tx.query<RecordNamesDb>(
       `UPDATE env_daily_record
           SET data = $2::jsonb, entered_by = $3, entered_by_name = $4, updated_at = now(),

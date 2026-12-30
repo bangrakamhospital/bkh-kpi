@@ -5,6 +5,8 @@ import { ArrowLeft } from "lucide-react";
 import { PageViewAudit } from "@/components/audit/PageViewAudit";
 import { RequireLogin } from "@/components/auth/RequireLogin";
 import { DeptHeader } from "@/components/dept/DeptHeader";
+import { EnvSectionSwitch } from "@/components/dept/env/entry/EnvSectionSwitch";
+import { EnvWasteEntry } from "@/components/dept/env/entry/EnvWasteEntry";
 import { EnvWaterEntry } from "@/components/dept/env/entry/EnvWaterEntry";
 import { LoadingCard } from "@/components/erp/ui";
 import { ENV_ENTRY_PATH, ENV_PATH } from "@/lib/dept/env-types";
@@ -17,9 +19,9 @@ export const metadata = {
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
-/** `?m=YYYY-MM&d=YYYY-MM-DD` -> a valid month (≤ this month) and a day of it (≤ today). */
+/** `?section=water|waste&m=YYYY-MM&d=YYYY-MM-DD` -> a section (default water), a valid month (≤ this month) and a day of it (≤ today). */
 async function EntryLoader({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const { m, d } = await searchParams;
+  const { section, m, d } = await searchParams;
   await connection();
   const today = todayIsoDate();
   const thisMonth = today.slice(0, 7);
@@ -27,11 +29,23 @@ async function EntryLoader({ searchParams }: { searchParams: Promise<SearchParam
   const maxDay = month === thisMonth ? today : null;
   let day = typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && d.startsWith(month) ? d : null;
   if (day && (Number.isNaN(Date.parse(`${day}T00:00:00Z`)) || (maxDay && day > maxDay))) day = null;
-  return <EnvWaterEntry initialMonth={month} initialDay={day ?? maxDay ?? `${month}-01`} today={today} />;
+  const waste = section === "waste";
+  const initialDay = day ?? maxDay ?? `${month}-01`;
+  return (
+    <>
+      <EnvSectionSwitch active={waste ? "waste" : "water"} month={month} />
+      {waste ? (
+        <EnvWasteEntry initialMonth={month} initialDay={initialDay} today={today} />
+      ) : (
+        <EnvWaterEntry initialMonth={month} initialDay={initialDay} today={today} />
+      )}
+    </>
+  );
 }
 
 /**
- * /dept/env/entry: daily forms of the environment staff (phase 1: water).
+ * /dept/env/entry: daily forms of the environment staff (water: phase 1,
+ * waste: phase 2, `?section=waste`).
  * Login required (LOGIN_REQUIRED_PAGES + proxy, RequireLogin here); the
  * edit rights (ERP recorder / unit_head of the section's org_unit, or
  * ERP admin) are enforced by /api/dept/env/* on every call.
@@ -41,7 +55,7 @@ export default function DeptEnvEntryPage(props: PageProps<"/dept/env/entry">) {
     <>
       <DeptHeader
         title="Dashboard แผนก — บันทึกข้อมูลสิ่งแวดล้อม"
-        note="เจ้าหน้าที่ประปา: คุณภาพน้ำ ระบบบำบัดน้ำเสีย มาตรวัดน้ำ เครื่องสูบน้ำ"
+        note="เจ้าหน้าที่ประปา: คุณภาพน้ำ ระบบบำบัดน้ำเสีย มาตรวัดน้ำ เครื่องสูบน้ำ · เจ้าหน้าที่รักษาความสะอาด: ขยะทั่วไป ขยะติดเชื้อ ส่งกำจัด ขยะอันตราย"
       />
       <main className="mx-auto -mt-8 w-full max-w-3xl flex-1 space-y-4 px-4 pb-8 sm:px-6">
         <PageViewAudit path={ENV_ENTRY_PATH} searchParams={props.searchParams} />

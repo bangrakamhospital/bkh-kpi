@@ -7,8 +7,11 @@
  * A section = one group of staff with its own editors (ERP org_unit):
  *  - water (phase 1): เจ้าหน้าที่ประปา — water quality, wastewater log,
  *    water meters, pumps
- *  - waste (phase 2): เจ้าหน้าที่รักษาความสะอาด — waste forms (not built yet)
+ *  - waste (phase 2): เจ้าหน้าที่รักษาความสะอาด — waste forms
+ *    (types: ./env-waste-types.ts)
  */
+
+import { WASTE_FORMS, WASTE_FORM_LABELS, type WasteForm, type WasteFormData } from "./env-waste-types";
 
 export const ENV_DEPT = "env";
 export const ENV_PATH = "/dept/env";
@@ -21,8 +24,8 @@ export type EnvSection = (typeof ENV_SECTION_KEYS)[number];
 
 export const WATER_FORMS = ["quality", "wastewater", "meter", "pump"] as const;
 export type WaterForm = (typeof WATER_FORMS)[number];
-/** Every form of every section (phase 2 adds the waste forms here). */
-export type EnvFormKey = WaterForm;
+/** Every form of every section. */
+export type EnvFormKey = WaterForm | WasteForm;
 
 export interface EnvSectionDef {
   key: EnvSection;
@@ -54,8 +57,8 @@ export const ENV_SECTIONS: Record<EnvSection, EnvSectionDef> = {
     label: "ขยะมูลฝอย",
     editorGroup: "เจ้าหน้าที่รักษาความสะอาด",
     orgUnitCode: "ENV_WASTE",
-    forms: [],
-    ready: false,
+    forms: WASTE_FORMS,
+    ready: true,
   },
 };
 
@@ -68,6 +71,7 @@ export const ENV_FORM_LABELS: Record<EnvFormKey, string> = {
   wastewater: "ระบบบำบัดน้ำเสีย",
   meter: "มาตรวัดน้ำ",
   pump: "เครื่องสูบน้ำ",
+  ...WASTE_FORM_LABELS,
 };
 
 // --- water quality ----------------------------------------------------------------
@@ -179,7 +183,7 @@ export interface PumpData {
 
 // --- records ----------------------------------------------------------------------
 
-export interface EnvFormData {
+export interface EnvFormData extends WasteFormData {
   quality: QualityData;
   wastewater: WastewaterData;
   meter: MeterData;

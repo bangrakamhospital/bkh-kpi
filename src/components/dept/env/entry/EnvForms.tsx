@@ -74,8 +74,8 @@ function parseNums<K extends string>(
   return { ok: true, nums };
 }
 
-/** Footer: who recorded / verified + save / delete / verify buttons. */
-function FormFooter({
+/** Footer: who recorded / verified + save / delete / verify buttons (also used by the waste forms). */
+export function FormFooter({
   props,
   state,
   onSave,
@@ -137,7 +137,7 @@ function FormFooter({
   );
 }
 
-function NoteField({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled: boolean }) {
+export function NoteField({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled: boolean }) {
   return (
     <label className={labelCls}>
       <span>หมายเหตุ</span>

@@ -66,7 +66,7 @@ export const DEPARTMENTS: readonly DeptDef[] = [
     // Manual daily logs (no HOSxP); editors per section: src/lib/dept/env-types.ts
     slug: "env",
     label: "Env",
-    description: "สิ่งแวดล้อม: คุณภาพน้ำประปา/น้ำทิ้ง ระบบบำบัดน้ำเสีย มาตรวัดน้ำ เครื่องสูบน้ำ (บันทึกโดยเจ้าหน้าที่)",
+    description: "สิ่งแวดล้อม: คุณภาพน้ำประปา/น้ำทิ้ง ระบบบำบัดน้ำเสีย มาตรวัดน้ำ เครื่องสูบน้ำ ขยะมูลฝอย (บันทึกโดยเจ้าหน้าที่)",
     icon: "droplets",
     href: "/dept/env",
   },
