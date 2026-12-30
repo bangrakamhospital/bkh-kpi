@@ -7,6 +7,9 @@ import { btnPrimary, BusyIcon, cardCls, inputCls } from "@/components/erp/ui";
 import { normalRangeText } from "@/lib/dept/env-calc";
 import type { EnvParam } from "@/lib/dept/env-types";
 
+/** 16px on phones (iOS Safari zooms into inputs under 16px), 12px from sm up. */
+const fieldCls = inputCls.replace("text-xs", "text-base sm:text-xs");
+
 /** Normal ranges of the water-quality parameters (ERP admin only; the API re-checks). */
 export function ParamRangeEditor({ params, onSaved }: { params: EnvParam[]; onSaved: (p: EnvParam) => void }) {
   return (
@@ -62,8 +65,8 @@ function ParamRow({ param, onSaved }: { param: EnvParam; onSaved: (p: EnvParam) 
         <span className="block text-zinc-600 dark:text-zinc-400">ปัจจุบัน {normalRangeText(param)}</span>
         {error && <span role="alert" className="block text-red-700 dark:text-red-300">{error}</span>}
       </span>
-      <input className={inputCls} inputMode="decimal" aria-label={`${param.label} ค่าต่ำสุด`} value={min} onChange={(e) => setMin(e.target.value)} />
-      <input className={inputCls} inputMode="decimal" aria-label={`${param.label} ค่าสูงสุด`} value={max} onChange={(e) => setMax(e.target.value)} />
+      <input className={fieldCls} inputMode="decimal" aria-label={`${param.label} ค่าต่ำสุด`} value={min} onChange={(e) => setMin(e.target.value)} />
+      <input className={fieldCls} inputMode="decimal" aria-label={`${param.label} ค่าสูงสุด`} value={max} onChange={(e) => setMax(e.target.value)} />
       <button type="button" className={btnPrimary} disabled={busy} onClick={() => void save()}>
         <BusyIcon busy={busy} icon={Save} />
         บันทึก

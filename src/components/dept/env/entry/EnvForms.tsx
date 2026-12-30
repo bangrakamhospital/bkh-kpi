@@ -48,7 +48,9 @@ export interface FormProps {
 }
 
 const numText = (n: Reading | undefined) => (n === null || n === undefined ? "" : String(n));
-const inputNum = `${inputCls} py-2 text-right tabular-nums`;
+/** 16px on phones (iOS Safari zooms into inputs under 16px), 12px from sm up. */
+const fieldCls = inputCls.replace("text-xs", "text-base sm:text-xs");
+const inputNum = `${fieldCls} py-2 text-right tabular-nums`;
 const outCls = "border-red-500 bg-red-50 text-red-800 dark:border-red-500 dark:bg-red-950/40 dark:text-red-200";
 const hintCls = "text-xs text-zinc-600 dark:text-zinc-400";
 const groupCls = "space-y-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800";
@@ -140,7 +142,7 @@ function NoteField({ value, onChange, disabled }: { value: string; onChange: (v:
     <label className={labelCls}>
       <span>หมายเหตุ</span>
       <textarea
-        className={`${inputCls} min-h-16`}
+        className={`${fieldCls} min-h-16`}
         maxLength={ENV_LIMITS.note}
         value={value}
         disabled={disabled}
@@ -380,7 +382,7 @@ export function WastewaterForm(props: FormProps) {
             <label className={labelCls}>
               <span>ชื่อ</span>
               <input
-                className={`${inputCls} py-2`}
+                className={`${fieldCls} py-2`}
                 maxLength={ENV_LIMITS.chemicalName}
                 value={c.name}
                 disabled={disabled}
@@ -400,7 +402,7 @@ export function WastewaterForm(props: FormProps) {
             <label className={labelCls}>
               <span>หน่วย</span>
               <input
-                className={`${inputCls} py-2`}
+                className={`${fieldCls} py-2`}
                 maxLength={ENV_LIMITS.chemicalUnit}
                 value={c.unit}
                 disabled={disabled}
@@ -449,7 +451,7 @@ export function WastewaterForm(props: FormProps) {
         <label className={labelCls}>
           <span>อื่นๆ (ระบุชื่ออุปกรณ์)</span>
           <input
-            className={`${inputCls} py-2`}
+            className={`${fieldCls} py-2`}
             maxLength={ENV_LIMITS.otherEquipment}
             value={otherEquipment}
             disabled={disabled}
@@ -461,7 +463,7 @@ export function WastewaterForm(props: FormProps) {
       <label className={labelCls}>
         <span>ปัญหาอุปสรรคและแนวทางแก้ไข</span>
         <textarea
-          className={`${inputCls} min-h-20`}
+          className={`${fieldCls} min-h-20`}
           maxLength={ENV_LIMITS.problems}
           value={problems}
           disabled={disabled}
@@ -617,11 +619,11 @@ export function PumpForm(props: FormProps) {
             <div className="grid grid-cols-2 gap-2">
               <label className={labelCls}>
                 <span>เวลาเปิด</span>
-                <input type="time" className={`${inputCls} py-2`} value={d.on} disabled={disabled} onChange={(e) => set(p.key, "on", e.target.value)} />
+                <input type="time" className={`${fieldCls} py-2`} value={d.on} disabled={disabled} onChange={(e) => set(p.key, "on", e.target.value)} />
               </label>
               <label className={labelCls}>
                 <span>เวลาปิด</span>
-                <input type="time" className={`${inputCls} py-2`} value={d.off} disabled={disabled} onChange={(e) => set(p.key, "off", e.target.value)} />
+                <input type="time" className={`${fieldCls} py-2`} value={d.off} disabled={disabled} onChange={(e) => set(p.key, "off", e.target.value)} />
               </label>
             </div>
             <p className={hintCls}>
